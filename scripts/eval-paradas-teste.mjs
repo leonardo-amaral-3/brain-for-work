@@ -82,8 +82,9 @@ try {
     afirmar(r3.codigo === 2 && r3.err.includes("ponto desconhecido"), `ponto desconhecido → 2 (veio ${r3.codigo})`);
     const r4 = rodar(["--casos", arquivo([{ id: "x", categoria: "t", entrada: { ponto: "alvo", ambiguo: true }, rotulo: "para" }])]);
     afirmar(r4.codigo === 2, `para sem caso → 2 (veio ${r4.codigo})`);
-    const r5 = rodar(["--casos", arquivo("{ não é json")]);
+    const r5 = rodar(["--casos", arquivo("SEGREDO-DO-CONJUNTO não é json")]);
     afirmar(r5.codigo === 2, `JSON inválido → 2 (veio ${r5.codigo})`);
+    afirmar(!r5.err.includes("SEGREDO") && !r5.out.includes("SEGREDO"), "JSON inválido não ecoa trecho do arquivo (seguranca-2 da rodada delta)");
     const r6 = rodar(["--esperado", "segue=1,para=0"]);
     afirmar(r6.codigo === 2, `--esperado sem conjunto real → 2 (veio ${r6.codigo})`);
   }

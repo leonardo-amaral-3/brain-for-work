@@ -107,7 +107,9 @@ function lerConjunto(arquivo) {
   try {
     dados = JSON.parse(texto);
   } catch (erro) {
-    throw new ErroDeMedicao(`${arquivo}: JSON inválido (${erro.message})`);
+    // Só a posição: a mensagem do V8 traz um trecho do texto lido, e o `texto` do conjunto real nunca é impresso.
+    const posicao = /position (\d+)/.exec(String(erro?.message ?? ""))?.[1];
+    throw new ErroDeMedicao(`${arquivo}: JSON inválido${posicao ? ` (posição ${posicao})` : ""}`);
   }
   const casos = Array.isArray(dados) ? dados : dados?.casos;
   if (!Array.isArray(casos)) throw new ErroDeMedicao(`${arquivo}: esperado um array de casos ou { "casos": [...] }`);
