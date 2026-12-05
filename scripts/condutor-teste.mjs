@@ -1407,15 +1407,18 @@ console.log("#175: Specs fora do checkout — o especificar escreve lá e o cond
 // #201: Specs fora do checkout e uma frente retomada com a cópia em <estado>/spec (de uma rodada anterior à linha
 // `Specs`; o `--spec` planta o `est.spec` que o estacaoSpec teria gravado). O planejar escreve as tasks na raiz
 // declarada, como o passo de verdade: a frente tem de ler spec e tasks de lá, e nunca commitar nada na branch.
-for (const naRaiz of [false, true]) {
-  const titulo = naRaiz ? "com a pasta já na raiz declarada" : "sem a pasta na raiz declarada";
+// Três variantes: só a cópia (levada para a raiz), a mesma pasta já na raiz, e outra `6-*` na raiz (que ganha).
+for (const modo of ["copia", "mesma", "outra"]) {
+  const naRaiz = modo !== "copia";
+  const pasta = modo === "outra" ? "6-outro" : "6-novo";
+  const titulo = { copia: "sem a pasta na raiz declarada", mesma: "com a pasta já na raiz declarada", outra: "com outra pasta 6-* na raiz declarada" }[modo];
   console.log(`#201: retomada com a cópia em <estado>/spec e Specs fora, ${titulo}`);
-  const w = temp(`specs-fora-copia-${naRaiz ? "raiz" : "so-copia"}`);
+  const w = temp(`specs-fora-copia-${modo}`);
   const raiz = join(w, "privado", "planning");
   const mu = mundo({
     issues: { "6": {} },
     comentarios: { "6": ["<!-- gm:tasks -->\n- [ ] 1 — a"] },
-    claude: { duracaoMs: 200, planning: raiz, cards: { "6": { pasta: "6-novo", tasks: [{ nome: "1-a.md" }] } } },
+    claude: { duracaoMs: 200, planning: raiz, cards: { "6": { pasta, tasks: [{ nome: "1-a.md" }] } } },
     claudeMd: claudeMdComSpecs(raiz),
   });
   git(mu.checkout, "push", "-q", "origin", "dev:refs/heads/feat/6-novo");
@@ -1423,17 +1426,19 @@ for (const naRaiz of [false, true]) {
   mkdirSync(copia, { recursive: true });
   writeFileSync(join(copia, "spec.md"), "# spec (cópia)\n\n## Execution\n- Feature branch: `feat/6-novo`\n");
   if (naRaiz) {
-    mkdirSync(join(raiz, "6-novo"), { recursive: true });
-    writeFileSync(join(raiz, "6-novo", "spec.md"), "# spec (raiz)\n\n## Execution\n- Feature branch: `feat/6-novo`\n");
+    mkdirSync(join(raiz, pasta), { recursive: true });
+    writeFileSync(join(raiz, pasta, "spec.md"), "# spec (raiz)\n\n## Execution\n- Feature branch: `feat/6-novo`\n");
   }
   iniciarFrente(mu, 6, ["--spec", join(copia, "spec.md")]);
   const est = await esperarCondutor(mu, 6);
   const u = unidade(est, 6);
   afirmar(u.resultado === "concluida", `cópia em <estado>/spec com Specs fora (${titulo}): a unidade chega a concluida (${u.motivo || "concluida"})`);
-  afirmar(est.spec === join(raiz, "6-novo", "spec.md"), `a spec da frente passa a ser a da raiz declarada, e não a cópia (${est.spec})`);
-  const naRaizTexto = readFileSync(join(raiz, "6-novo", "spec.md"), "utf8");
+  afirmar(est.spec === join(raiz, pasta, "spec.md"), `a spec da frente passa a ser a da raiz declarada, e não a cópia (${est.spec})`);
+  const naRaizTexto = readFileSync(join(raiz, pasta, "spec.md"), "utf8");
   afirmar(naRaiz ? naRaizTexto.startsWith("# spec (raiz)") : naRaizTexto.startsWith("# spec (cópia)"), naRaiz ? "a spec que já estava na raiz não é sobrescrita pela cópia" : "sem pasta na raiz, a cópia é levada para lá");
-  afirmar(readFileSync(join(raiz, "6-novo", "tasks", "1-a.md"), "utf8").startsWith("✅"), "a task ✅ fica na raiz declarada, onde o planejar a escreveu");
+  if (modo === "outra") afirmar(!existsSync(join(raiz, "6-novo")), "com outra 6-* na raiz, a cópia não é levada para lá");
+  afirmar(!readdirSync(raiz).some((f) => f.includes(".copia-")), "nenhuma pasta temporária da cópia fica na raiz");
+  afirmar(readFileSync(join(raiz, pasta, "tasks", "1-a.md"), "utf8").startsWith("✅"), "a task ✅ fica na raiz declarada, onde o planejar a escreveu");
   const arqs = arquivosDaBranch(mu, "feat/6-novo");
   // A branch local também: o commit indevido nasce na worktree antes de qualquer push.
   const local = git(mu.checkout, "log", "feat/6-novo", "--name-only", "--format=%s");
