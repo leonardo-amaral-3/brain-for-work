@@ -676,9 +676,13 @@ class Condutor {
     if (this.lugar.rel !== null) return null;
     const pasta = basename(dirname(caminho));
     const mesma = join(this.lugar.raiz, pasta, "spec.md");
-    if (existsSync(mesma)) return mesma;
+    const trocar = (spec) => {
+      log(`spec da frente trocada da cópia em ${dirname(caminho)} pela da raiz declarada (${spec})`);
+      return spec;
+    };
+    if (existsSync(mesma)) return trocar(mesma);
     const outra = achar(this.lugar.raiz, n);
-    if (outra) return outra;
+    if (outra) return trocar(outra);
     const destino = join(this.lugar.raiz, pasta);
     // Falha de disco (EACCES, ENOSPC, raiz montada e ausente) para a unidade raiz com caso c, como a linha `Specs` sem
     // resolução, e não vira erro do condutor. A mensagem leva só a pasta e o código do erro: ela vai para o card.
