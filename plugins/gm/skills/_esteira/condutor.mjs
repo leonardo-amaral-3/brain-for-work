@@ -639,6 +639,8 @@ class Condutor {
   // `lib/lugar-specs.mjs` do passo especificar): declarada fora do checkout → só `<raiz>/<n>-*/spec.md`, e a spec
   // nunca vai para a branch; declarada dentro → a busca de sempre com o prefixo dela no lugar de `planning/`; sem a
   // linha → origin/<base> (git ls-tree), checkout/planning, <workspace>/planning.
+  // Atenção: a busca pode gravar. Com `est.spec` na cópia de <dir>/spec e a raiz declarada fora do checkout, o
+  // specNaRaizDeclarada leva a pasta para a raiz quando ela ainda não está lá (#201); é a única escrita daqui.
   localizarSpec(n) {
     const { checkout, workspace, base } = this.est;
     const dePasta = (caminho) => ({ caminho, pasta: basename(dirname(caminho)) });
@@ -669,7 +671,8 @@ class Condutor {
   // #201: a cópia que o estacaoSpec deixou em <dir>/spec numa rodada anterior à linha `Specs` não vale mais quando a
   // raiz declarada fica fora do checkout: é lá que o passo planejar escreve as tasks, e o pastaTasks as procura ao
   // lado da spec. A frente passa a ler a spec da raiz: a pasta de mesmo nome (ou outra `<n>-*` que já esteja lá) e,
-  // sem nenhuma, a cópia é levada para lá (sem sobrescrever nada). Qualquer outro caminho volta `null` e fica como está.
+  // sem nenhuma, a cópia é levada para lá (sem sobrescrever nada): esta função GRAVA na raiz declarada, que costuma
+  // ser outro repo ou pasta privada, e o log registra origem e destino. Qualquer outro caminho volta `null`.
   specNaRaizDeclarada(n, caminho) {
     if (!resolve(caminho).startsWith(resolve(join(this.dir, "spec")) + sep)) return null;
     this.lugar ??= this.lerLugarDasSpecs();
