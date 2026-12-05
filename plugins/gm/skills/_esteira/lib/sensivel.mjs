@@ -35,6 +35,12 @@ export const LIMIAR = 0.9; // confiança mínima de um "não" do Jev; cofre #139
 export const ORCAMENTO_MS = 20000; // teto de carregar o cliente + as perguntas (uma por categoria)
 // Ordem fixa: é a ordem em que os motivos aparecem na saída e na linha.
 export const MOTIVOS = ["autor", "jev-sim", "confianca-baixa", "jev-indisponivel"];
+// As categorias sensíveis do preset `gm-github` (que todo pack herda) ligadas a cada área do painel: o registro de
+// sensibilidade que as aponta liga o papel mesmo contra um "não" do autor. UX não tem categoria. Moram aqui (#198,
+// Emenda 2026-12-05-3) para o painel e o `merge-dev` decidirem pela mesma regra, das mesmas constantes.
+export const CATEGORIAS_DA_AREA = { dados: ["dado", "migration"], ux: [], operacao: ["deploy"] };
+// `jev-indisponivel` não liga: sem opt-in do Jev toda categoria o carrega e os papéis rodariam sempre.
+export const MOTIVOS_QUE_LIGAM = MOTIVOS.filter((m) => m !== "jev-indisponivel");
 export const ROTULOS = {
   "autor": "autor",
   "jev-sim": "Jev sim",

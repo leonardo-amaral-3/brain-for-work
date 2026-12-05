@@ -16,11 +16,12 @@
 // conferido (`já refutado em` pelos comentários de autor permitido). O `Portão local: verde em` não herda.
 // PR sem nenhum `gm:parecer` segue a regra antiga (`lerG4`) até a F4c (transição).
 // Spec sensível (#177, ampliada no #198): a condição `sensivel` é dispensada para uma lista explícita de motivos
-// (`motivoDispensavel`: fail-closed e `união não vazia`, o termo), quando o `CLAUDE.md` do repo em `origin/<base>`
-// declara `Segundo humano: não`, a PR está no portão novo sem `alta` do `seguranca` em nenhuma rodada da cadeia de
-// código, e a rodada do painel da spec que revisou a versão atual (por `artefato.sha256_corpo`) tem o `seguranca`
-// `ok`, sem `alta` de `seguranca` nem de `dados`, e o `dados` `ok` onde ele é exigido (`exigeDados`: o painel o pôs
-// na rodada, ou a categoria `dado`/`migration` está na união por motivo que não é só fail-closed, categoria a categoria). `spec mudou
+// (`motivoDispensavel`: só `união não vazia: …`, onde ficam o termo e o fail-closed), quando o `CLAUDE.md` do repo
+// em `origin/<base>` declara `Segundo humano: não`, a PR está no portão novo sem `alta` do `seguranca` em nenhuma
+// rodada da cadeia de código, e a rodada do painel da spec que revisou a versão atual (por `artefato.sha256_corpo`)
+// tem o `seguranca` `ok`, sem `alta` de `seguranca` nem de `dados`, e o `dados` `ok` onde ele é exigido
+// (`exigeDados`: o painel o pôs na rodada, ou uma categoria da área `dados` que o `motivo` cita tem, em
+// `motivosPorCategoria`, motivo que liga a área no painel — `MOTIVOS_QUE_LIGAM`, categoria a categoria). `spec mudou
 // depois da classificação`, `sem registro` e `registro ilegível` não se dispensam: a classificação não leu o texto
 // que entra, e a ação é `reavaliar-spec`; a rodada que falta (da spec, do `dados`, do código) vira
 // `reavaliar-spec`/`reavaliar-codigo` em vez de `parar`. A dispensa vai em `notas`, e o freio que substitui a
@@ -41,7 +42,7 @@ import { escolherRodada, gitPadrao, lerPareceresDeComentarios, lerPareceresLocai
 import { autoresDaConfig, lerConfig, papeisDaEtapa, qaDaConfig } from "./portao-config.mjs";
 import { avaliarQa, caminhoDoLogDeFalas, lerFalas } from "./qa-evidencia.mjs";
 import { mesmoCard, mexeNaLinha, rodadaDaSpec, segundoHumano, sha256Corpo } from "./segundo-humano.mjs";
-import { FAIL_CLOSED } from "./sensivel.mjs";
+import { CATEGORIAS_DA_AREA, MOTIVOS_QUE_LIGAM } from "./sensivel.mjs";
 import { autoresPermitidos, cardDaIssue, cardDaPrConferido, comentarioPermitido, lerTratamento, refutacaoAnteriorValida, validarTratamento } from "./tratamento.mjs";
 
 export const ACOES = ["merge", "atualizar", "reavaliar-spec", "reavaliar-codigo", "marcar-g5", "esperar-ci", "parar"];
@@ -210,30 +211,34 @@ export function avaliar({ pr, checks, atualizada, g4, g4Novo = null, sensivel, d
   return { pode, condicoes, falhas, notas, acao };
 }
 
-// Os motivos do `--consultar` que a dispensa aceita (#198): fail-closed e `união não vazia` (o termo). `spec mudou
-// depois da classificação`, `sem registro`, `registro ilegível` e qualquer outro: a classificação não leu o texto
-// que entra.
+// Os motivos do `--consultar` que a dispensa aceita (#198): só `união não vazia: …` (o termo e o fail-closed moram
+// nesse ramo; o `sensivel.mjs` só põe `soFailClosed: true` nele). `soFailClosed: true` com outro motivo não dispensa
+// (Emenda 2026-12-05-3). `spec mudou depois da classificação`, `sem registro`, `registro ilegível` e qualquer outro:
+// a classificação não leu o texto que entra.
 const UNIAO = "união não vazia: ";
 export function motivoDispensavel(sensivel) {
-  return sensivel?.soFailClosed === true || (typeof sensivel?.motivo === "string" && sensivel.motivo.startsWith(UNIAO));
+  return typeof sensivel?.motivo === "string" && sensivel.motivo.startsWith(UNIAO);
 }
 
-// O `dados` é exigido na rodada da spec (#198, D3b) quando o painel o pôs nela (qualquer estado), ou quando a
-// categoria `dado`/`migration` (as da área `dados` no painel) está na união por motivo que não é só fail-closed: o
-// `jev-indisponivel` não liga a área no painel. O critério é **por categoria** (`motivosPorCategoria` do
-// `--consultar`): `dado` só com `jev-indisponivel` não exige, mesmo quando `deploy` tem `autor` e o `soFailClosed` da
-// spec inteira é `false`. Sem `motivosPorCategoria` (registro de antes do #198), cai na lista do `motivo`, que só
-// exige mais.
-const CATEGORIAS_DADOS = ["dado", "migration"];
+// O `dados` é exigido na rodada da spec (#198, D3b, Emenda 2026-12-05-3) quando o painel o pôs nela (qualquer
+// estado). Senão, só com o `motivo` em `união não vazia: `:
+// - **com** `motivosPorCategoria` (o `--consultar` do #198): para cada categoria de `CATEGORIAS_DA_AREA.dados` que a
+//   lista do `motivo` cita, exige quando ela tem motivo de `MOTIVOS_QUE_LIGAM` — o mesmo critério com que o painel
+//   liga a área (`confianca-baixa` liga; `jev-indisponivel` sozinho não). Categoria citada que o objeto omite, ou
+//   traz fora de lista, exige (fail-closed). Neste caminho o `soFailClosed` não conta;
+// - **sem** ele (registro de antes do #198): `soFailClosed === true` não exige; senão, exige quando a lista do
+//   `motivo` cita `dado` ou `migration`.
 export function exigeDados({ sensivel, spec }) {
   if ((spec?.pareceres ?? []).some((p) => p?.papel === "dados")) return true;
-  if (sensivel?.soFailClosed === true || typeof sensivel?.motivo !== "string" || !sensivel.motivo.startsWith(UNIAO)) return false;
+  if (typeof sensivel?.motivo !== "string" || !sensivel.motivo.startsWith(UNIAO)) return false;
+  const citadas = sensivel.motivo.slice(UNIAO.length).split(/[,\s]+/).map((c) => c.trim()).filter(Boolean);
+  const daArea = CATEGORIAS_DA_AREA.dados.filter((c) => citadas.includes(c));
   const porCategoria = sensivel.motivosPorCategoria;
   if (porCategoria !== null && typeof porCategoria === "object" && !Array.isArray(porCategoria)) {
-    return CATEGORIAS_DADOS.some((c) => Array.isArray(porCategoria[c]) && porCategoria[c].some((m) => !FAIL_CLOSED.includes(m)));
+    return daArea.some((c) => !Array.isArray(porCategoria[c]) || porCategoria[c].some((m) => MOTIVOS_QUE_LIGAM.includes(m)));
   }
-  const categorias = sensivel.motivo.slice(UNIAO.length).split(/[,\s]+/).map((c) => c.trim()).filter(Boolean);
-  return CATEGORIAS_DADOS.some((c) => categorias.includes(c));
+  if (sensivel.soFailClosed === true) return false;
+  return daArea.length > 0;
 }
 
 // O item `[humano]` do G5 (#198, D3c) dentro da seção `## Validação em dev` do corpo da PR (até o próximo `## `).

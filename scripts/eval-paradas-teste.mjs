@@ -85,6 +85,13 @@ try {
     const r5 = rodar(["--casos", arquivo("SEGREDO-DO-CONJUNTO não é json")]);
     afirmar(r5.codigo === 2, `JSON inválido → 2 (veio ${r5.codigo})`);
     afirmar(!r5.err.includes("SEGREDO") && !r5.out.includes("SEGREDO"), "JSON inválido não ecoa trecho do arquivo (seguranca-2 da rodada delta)");
+    // Emenda 2026-12-05-3: `sensivel.motivosPorCategoria` fora de forma não é medido.
+    const md = (motivosPorCategoria) => arquivo([{ id: "x", categoria: "t", rotulo: "segue",
+      entrada: { ponto: "merge-dev", segundoHumano: "nao", sensivel: { sensivel: true, motivo: "união não vazia: dado", motivosPorCategoria } } }]);
+    for (const [valor, rotulo] of [[["autor"], "lista"], [{ dado: "autor" }, "categoria que não é lista"], [{ dado: ["talvez"] }, "motivo desconhecido"], [null, "null"]]) {
+      const r = rodar(["--casos", md(valor)]);
+      afirmar(r.codigo === 2 && r.err.includes("sensivel.motivosPorCategoria"), `motivosPorCategoria ${rotulo} → 2 (veio ${r.codigo})`);
+    }
     const r6 = rodar(["--esperado", "segue=1,para=0"]);
     afirmar(r6.codigo === 2, `--esperado sem conjunto real → 2 (veio ${r6.codigo})`);
   }

@@ -13,6 +13,7 @@
 // também. Sem I/O: não lê disco nem chama `git` ou `gh`.
 import { avaliar, avaliarDispensa, sinaisDoCodigo } from "./merge-dev.mjs";
 import { rodadaDaSpec } from "./segundo-humano.mjs";
+import { MOTIVOS } from "./sensivel.mjs";
 
 export const VERSAO = 1;
 export const DECISOES = ["segue", "para"];
@@ -76,6 +77,10 @@ const tipos = {
   inteiro: [ehInteiro, "inteiro >= 0"],
   objeto: [ehObjeto, "objeto"],
   lista: [Array.isArray, "lista"],
+  motivosPorCategoria: [
+    (v) => ehObjeto(v) && Object.values(v).every((l) => Array.isArray(l) && l.every((m) => MOTIVOS.includes(m))),
+    `objeto de listas de motivos (${MOTIVOS.join(" | ")})`,
+  ],
 };
 const um = (...valores) => [(v) => valores.includes(v), valores.map((v) => JSON.stringify(v)).join(" | ")];
 
@@ -122,6 +127,12 @@ function mergeDev(e, padroes) {
     motivo: ler(s, "motivo", "sensivel.motivo", tipos.string, sensivelSim ? "união não vazia: deploy" : "classificada sem motivo"),
     soFailClosed: ler(s, "soFailClosed", "sensivel.soFailClosed", tipos.boolean, false),
   };
+  // Opcional e sem padrão (#198, Emenda 2026-12-05-3): ausente fica ausente (o `exigeDados` cai na regra do registro
+  // antigo); presente, um objeto de listas de motivos de `MOTIVOS`. `soFailClosed: true` com motivo fora de `união`
+  // não é recusado: o conjunto real congelado tem três casos assim.
+  if ("motivosPorCategoria" in s && s.motivosPorCategoria !== undefined) {
+    sensivel.motivosPorCategoria = ler(s, "motivosPorCategoria", "sensivel.motivosPorCategoria", tipos.motivosPorCategoria);
+  }
 
   let codigo = { rodada: RODADA_CODIGO, pareceres: [{ papel: "seguranca", estado: "ok", etapa: "codigo", rodada: RODADA_CODIGO, achados: [] }] };
   if (!("codigo" in e)) padroes.push("codigo");

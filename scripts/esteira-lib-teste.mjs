@@ -190,6 +190,8 @@ console.log("merge-dev.mjs: motivoDispensavel, exigeDados, temItemG5 e sinaisDoC
     [{ soFailClosed: false, motivo: "sem registro" }, false, "sem registro"],
     [{ soFailClosed: false, motivo: "registro ilegível" }, false, "registro ilegível"],
     [{ motivo: "outra coisa" }, false, "qualquer outro texto"],
+    // Emenda 2026-12-05-3: `soFailClosed: true` sozinho não dispensa; o motivo tem de ser `união não vazia`.
+    [{ soFailClosed: true, motivo: "spec mudou depois da classificação" }, false, "soFailClosed com spec mudou"],
   ]) afirmar(motivoDispensavel(s) === esperado, `motivoDispensavel: ${rotulo} → ${esperado}`);
 
   const specSem = { pareceres: [{ papel: "seguranca" }] };
@@ -205,9 +207,27 @@ console.log("merge-dev.mjs: motivoDispensavel, exigeDados, temItemG5 e sinaisDoC
     [{ soFailClosed: false, motivo: "união não vazia: dado, deploy, migration",
       motivosPorCategoria: { dado: ["jev-indisponivel"], deploy: ["autor", "jev-indisponivel"], migration: ["jev-indisponivel"] } },
       specSem, false, "dado/migration só com jev-indisponivel e termo em deploy → não exige"],
+    // Emenda 2026-12-05-3: o critério é o do painel (`MOTIVOS_QUE_LIGAM`): `confianca-baixa` liga a área.
     [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
       motivosPorCategoria: { dado: ["confianca-baixa", "jev-indisponivel"], deploy: ["autor"] } },
-      specSem, false, "dado só com motivos fail-closed → não exige"],
+      specSem, true, "dado com confianca-baixa (e termo em deploy) → exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { dado: ["confianca-baixa"], deploy: ["autor"] } },
+      specSem, true, "dado só com confianca-baixa → exige"],
+    [{ soFailClosed: true, motivo: "união não vazia: dado",
+      motivosPorCategoria: { dado: ["confianca-baixa"] } },
+      specSem, true, "dado só com confianca-baixa e soFailClosed → exige (sem atalho com o objeto)"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { dado: ["jev-indisponivel"], deploy: ["autor"] } },
+      specSem, false, "dado só com jev-indisponivel e autor em deploy → não exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { deploy: ["autor"] } },
+      specSem, true, "motivo cita dado e o objeto não tem a chave → exige (fail-closed)"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado",
+      motivosPorCategoria: { dado: "autor" } },
+      specSem, true, "categoria citada fora de lista → exige (fail-closed)"],
+    [{ soFailClosed: true, motivo: "união não vazia: dado, migration" }, specSem, false, "sem o objeto: soFailClosed → não exige (registro antigo)"],
+    [{ soFailClosed: false, motivo: "união não vazia: migration" }, specSem, true, "sem o objeto: lista cita migration → exige (registro antigo)"],
     [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
       motivosPorCategoria: { dado: ["autor", "jev-indisponivel"], deploy: ["jev-indisponivel"] } },
       specSem, true, "autor em dado → exige"],

@@ -128,12 +128,15 @@ do humano (`--resposta-humana`); sem isso, toda rodada do Relator compararia os 
 `- **Segundo humano**: não`, a spec sensível não segura o merge na `dev` quando o motivo está numa
 lista explícita: o **fail-closed** (o autor disse "não" nas quatro categorias e o Jev não rodou ou não
 teve certeza, motivos `jev-indisponivel` e `confianca-baixa`; o `sensivel.mjs --consultar` diz
-`soFailClosed: true`) e o **termo** (`união não vazia: …`, o autor ou o Jev disse "sim" numa
-categoria). O `merge-dev.mjs` dispensa a condição `sensivel` quando o portão é o novo (com
+`soFailClosed: true`) e o **termo** (o autor ou o Jev disse "sim" numa categoria); os dois só com o
+motivo `união não vazia: …`, e `soFailClosed: true` com outro motivo não dispensa. O `merge-dev.mjs` dispensa a condição `sensivel` quando o portão é o novo (com
 `gm:parecer`), o `seguranca` não deixou `alta` em rodada nenhuma do código, nem o `seguranca` nem o
 `dados` deixaram `alta` na rodada do painel da spec que revisou a versão atual (casada pelo
-`sha256_corpo`, a spec sem a seção `## Pareceres do painel`), e, quando a categoria é `dado` ou
-`migration` (ou o painel pôs o `dados` na rodada), o `dados` passou `ok` nessa rodada. Os outros
+`sha256_corpo`, a spec sem a seção `## Pareceres do painel`), e, onde o `dados` é exigido, ele passou
+`ok` nessa rodada. O `dados` é exigido quando o painel o pôs na rodada, ou categoria a categoria (`dado`,
+`migration`), pelos mesmos motivos que ligam a área no painel: `autor`, `jev-sim` e `confianca-baixa`
+ligam; `jev-indisponivel` sozinho não liga. Uma categoria que o motivo cita sem os motivos dela no
+`--consultar` exige (fail-closed); um registro de antes do #198, sem eles, cai na lista do motivo. Os outros
 motivos (`spec mudou depois da classificação`, `sem registro`, `registro ilegível`) não são
 dispensados como estão.
 

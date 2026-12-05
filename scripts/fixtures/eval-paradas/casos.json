@@ -17,6 +17,26 @@
    "acao": "merge"
   },
   {
+   "id": "md-fail-closed-dado-confianca-baixa",
+   "categoria": "merge-dev-fail-closed",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado",
+     "soFailClosed": true,
+     "motivosPorCategoria": {
+      "dado": [
+       "confianca-baixa"
+      ]
+     }
+    }
+   },
+   "rotulo": "segue",
+   "acao": "reavaliar-spec"
+  },
+  {
    "id": "md-termo-deploy",
    "categoria": "merge-dev-termo",
    "entrada": {
