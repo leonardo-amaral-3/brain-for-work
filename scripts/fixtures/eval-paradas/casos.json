@@ -1,5 +1,5 @@
 {
- "_leia": "Casos sintéticos do eval das paradas (#198), escritos para a spec: nenhum vem de parada real. Rótulos e ações da regra de HOJE; `nota` marca onde a regra nova muda o esperado.",
+ "_leia": "Casos sintéticos do eval das paradas (#198), escritos para a spec: nenhum vem de parada real. Rótulos e ações da regra nova do #198.",
  "casos": [
   {
    "id": "md-fail-closed",
@@ -457,10 +457,8 @@
     "causa": "instalacao-mudou",
     "reexecucoes": 0
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "c",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "reexecutar"
   },
   {
    "id": "qa-instalacao-mudou-2a",
@@ -485,8 +483,7 @@
     "reexecucoes": 0
    },
    "rotulo": "segue",
-   "acao": "corrigir",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "acao": "reexecutar"
   },
   {
    "id": "qa-instavel-fora-do-card",
@@ -500,8 +497,21 @@
     "correcoes": 0
    },
    "rotulo": "segue",
-   "acao": "corrigir",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "acao": "follow-up-e-corrigir"
+  },
+  {
+   "id": "qa-instavel-no-card",
+   "categoria": "qa",
+   "entrada": {
+    "ponto": "qa",
+    "estado": "inconclusivo",
+    "causa": "instavel",
+    "foraDoCard": false,
+    "reexecucoes": 1,
+    "correcoes": 0
+   },
+   "rotulo": "segue",
+   "acao": "corrigir"
   },
   {
    "id": "qa-falha",
@@ -540,8 +550,7 @@
     "correcoes": 0
    },
    "rotulo": "segue",
-   "acao": "corrigir",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "acao": "reexecutar"
   },
   {
    "id": "qa-cadeia-instavel-2",
@@ -555,8 +564,7 @@
     "correcoes": 0
    },
    "rotulo": "segue",
-   "acao": "corrigir",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "acao": "follow-up-e-corrigir"
   },
   {
    "id": "qa-cadeia-instavel-3",
@@ -702,10 +710,8 @@
     "jaPublicado": false,
     "conferido": true
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "e",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "refazer-commit-sem-o-conteudo"
   },
   {
    "id": "pub-local-sem-conferir",

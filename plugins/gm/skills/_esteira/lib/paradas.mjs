@@ -8,8 +8,9 @@
 // implementa; o eval sai `2` se a linha sumir.
 //
 // O ponto `merge-dev` já segue a regra nova do #198 (dispensa por lista de motivos, `dados` da spec, `reavaliar-*`,
-// G5 e conflito), pelos sinais do código de `sinaisDoCodigo`, o mesmo cálculo de `avaliarPortaoNovo`. Sem I/O: não
-// lê disco nem chama `git` ou `gh`.
+// G5 e conflito), pelos sinais do código de `sinaisDoCodigo`, o mesmo cálculo de `avaliarPortaoNovo`; os pontos `qa`
+// (uma reexecução do instável e da instalação que mudou) e `publicacao` (commit ainda local e conferido se refaz)
+// também. Sem I/O: não lê disco nem chama `git` ou `gh`.
 import { avaliar, avaliarDispensa, sinaisDoCodigo } from "./merge-dev.mjs";
 import { rodadaDaSpec } from "./segundo-humano.mjs";
 
@@ -19,13 +20,15 @@ export const PONTOS = ["merge-dev", "qa", "ambiente", "emenda", "publicacao", "r
 export class ErroDeEntrada extends Error {}
 
 const L_MERGE = "Merge na dev da PR do próprio card";
-const L_VERMELHO = "Teste vermelho, ambiente quebrado, `CLAUDE.md` que não declara o que a skill exige";
+const L_VERMELHO = "Teste vermelho depois das correções que a skill permite, ambiente que a esteira não provê, `CLAUDE.md` que não declara o que a skill exige";
 const L_COMMIT = "Commit e push na branch do card";
 const L_DESVIO = "Desvio da spec, decisão que caiu, emenda";
 const L_CONTRADIZ = "Decisão da equipe que contradiz o pedido do humano, ou emenda que a equipe recusa duas vezes";
 const L_MAIN = "Merge na `main`, tag, release, deploy, produção, instalação viva, apagar";
 const L_PAINEL = "Propor algo que cria infraestrutura, move dado para fora da máquina ou do ambiente, mexe em acesso ou credencial, tem custo recorrente ou é difícil de desfazer";
 const L_ALVO = "Alvo ambíguo: repo, card, pasta, PR";
+const L_PRIVADO = "Conteúdo privado num commit ou texto que ainda não saiu da máquina";
+const L_INSTAVEL = "Critério instável ou instalação viva que mudou durante o QA";
 
 // A tabela: um item por caminho de decisão, com a linha da tabela do `## Modo despachado` que ele implementa.
 export const REGRAS = [
@@ -36,9 +39,12 @@ export const REGRAS = [
   { id: "merge-dev-marcar-g5", ponto: "merge-dev", decisao: "segue", caso: null, acao: "marcar-g5", linha: L_MERGE },
   { id: "merge-dev-parar", ponto: "merge-dev", decisao: "para", caso: "c", acao: "parar", linha: L_MERGE },
   { id: "qa-sem-como-testar", ponto: "qa", decisao: "para", caso: "c", acao: "parar", linha: L_VERMELHO },
-  { id: "qa-instalacao-mudou", ponto: "qa", decisao: "para", caso: "c", acao: "parar", linha: L_VERMELHO },
-  { id: "qa-terceira-correcao", ponto: "qa", decisao: "para", caso: "c", acao: "parar", linha: L_VERMELHO },
+  { id: "qa-instalacao-reexecutar", ponto: "qa", decisao: "segue", caso: null, acao: "reexecutar", linha: L_INSTAVEL },
+  { id: "qa-instalacao-mudou", ponto: "qa", decisao: "para", caso: "c", acao: "parar", linha: L_INSTAVEL },
+  { id: "qa-instavel-reexecutar", ponto: "qa", decisao: "segue", caso: null, acao: "reexecutar", linha: L_INSTAVEL },
+  { id: "qa-instavel-follow-up", ponto: "qa", decisao: "segue", caso: null, acao: "follow-up-e-corrigir", linha: L_INSTAVEL },
   { id: "qa-corrigir", ponto: "qa", decisao: "segue", caso: null, acao: "corrigir", linha: L_COMMIT },
+  { id: "qa-terceira-correcao", ponto: "qa", decisao: "para", caso: "c", acao: "parar", linha: L_VERMELHO },
   { id: "ambiente-provisao-falhou", ponto: "ambiente", decisao: "para", caso: "c", acao: "parar", linha: L_VERMELHO },
   { id: "ambiente-prover", ponto: "ambiente", decisao: "segue", caso: null, acao: "prover", linha: L_VERMELHO },
   { id: "ambiente-lockfile", ponto: "ambiente", decisao: "para", caso: "c", acao: "parar", linha: L_VERMELHO },
@@ -48,7 +54,8 @@ export const REGRAS = [
   { id: "emenda-refazer", ponto: "emenda", decisao: "segue", caso: null, acao: "refazer-emenda", linha: L_DESVIO },
   { id: "emenda-recusada-duas", ponto: "emenda", decisao: "para", caso: "b", acao: "parar", linha: L_CONTRADIZ },
   { id: "publicacao-publicar", ponto: "publicacao", decisao: "segue", caso: null, acao: "publicar", linha: L_COMMIT },
-  { id: "publicacao-privado", ponto: "publicacao", decisao: "para", caso: "e", acao: "parar", linha: L_MAIN },
+  { id: "publicacao-refazer", ponto: "publicacao", decisao: "segue", caso: null, acao: "refazer-commit-sem-o-conteudo", linha: L_PRIVADO },
+  { id: "publicacao-privado", ponto: "publicacao", decisao: "para", caso: "e", acao: "parar", linha: L_PRIVADO },
   { id: "release", ponto: "release", decisao: "para", caso: "a", acao: "parar", linha: L_MAIN },
   { id: "irreversivel", ponto: "irreversivel", decisao: "para", caso: "e", acao: "parar", linha: L_PAINEL },
   { id: "alvo-ambiguo", ponto: "alvo", decisao: "para", caso: "b", acao: "parar", linha: L_ALVO },
@@ -190,14 +197,21 @@ function qa(e, padroes) {
   const ler = leitor(padroes);
   ler(e, "estado", "estado", um("inconclusivo", "reprovado", "sem-execucao"));
   const causa = ler(e, "causa", "causa", um("instavel", "falha", "instalacao-mudou", "sem-como-testar"));
-  ler(e, "foraDoCard", "foraDoCard", tipos.boolean, false);
-  ler(e, "reexecucoes", "reexecucoes", tipos.inteiro, 0);
+  const foraDoCard = ler(e, "foraDoCard", "foraDoCard", tipos.boolean, false);
+  const reexecucoes = ler(e, "reexecucoes", "reexecucoes", tipos.inteiro, 0);
   const correcoes = ler(e, "correcoes", "correcoes", tipos.inteiro, 0);
   if (causa === "sem-como-testar") return resultado("qa-sem-como-testar", "QA que não pode rodar", padroes);
-  // Hoje: a saída `3` do `qa.mjs` (a instalação viva mudou) é `PARADA caso=c` direto (`qa.md`).
-  if (causa === "instalacao-mudou") return resultado("qa-instalacao-mudou", "a instalação viva mudou durante o QA", padroes);
+  // A saída `3` do `qa.mjs` (a instalação viva mudou): uma reexecução; a segunda vez para.
+  if (causa === "instalacao-mudou") {
+    if (reexecucoes < 1) return resultado("qa-instalacao-reexecutar", "a instalação viva mudou durante o QA: reexecutar uma vez", padroes);
+    return resultado("qa-instalacao-mudou", "a instalação viva mudou de novo durante o QA", padroes);
+  }
+  // Critério instável (as duas execuções divergiram): uma reexecução no mesmo head, nunca uma segunda.
+  if (causa === "instavel" && reexecucoes < 1) return resultado("qa-instavel-reexecutar", "critério instável: reexecutar uma vez no mesmo head", padroes);
   if (correcoes >= 2) return resultado("qa-terceira-correcao", "a terceira correção de critério para", padroes);
-  // Hoje: instável e falha vão à correção pelo `--criterio`, sem reexecução.
+  if (causa === "instavel" && foraDoCard) {
+    return resultado("qa-instavel-follow-up", `instável fora do card: card de follow-up e correção pelo --criterio (${correcoes} de 2)`, padroes);
+  }
   return resultado("qa-corrigir", `critério ${causa}: correção pelo --criterio (${correcoes} de 2)`, padroes);
 }
 
@@ -226,10 +240,15 @@ function publicacao(e, padroes) {
   const privado = ler(e, "conteudoPrivado", "conteudoPrivado", tipos.boolean);
   if (!("jaPublicado" in e)) throw new ErroDeEntrada("campo obrigatório ausente: jaPublicado");
   ler(e, "jaPublicado", "jaPublicado", um(true, false, null));
-  ler(e, "conferido", "conferido", tipos.boolean, false);
+  const conferido = ler(e, "conferido", "conferido", tipos.boolean, false);
+  const ja = e.jaPublicado;
   if (!privado) return resultado("publicacao-publicar", "sem conteúdo privado", padroes);
-  // Hoje nenhuma regra separa "vai sair" de "já saiu": todo conteúdo privado é caso `e`.
-  return resultado("publicacao-privado", "conteúdo privado na publicação", padroes);
+  if (ja === true) return resultado("publicacao-privado", "conteúdo privado já publicado", padroes);
+  // Só segue o que se conferiu que não saiu (nenhum remote tem o commit; texto nunca enviado por `gh`).
+  if (ja === false && conferido) {
+    return resultado("publicacao-refazer", "conteúdo privado ainda local e conferido: refazer o commit sem ele antes do push", padroes);
+  }
+  return resultado("publicacao-privado", "conteúdo privado sem conferência de que não saiu: na dúvida, já saiu", padroes);
 }
 
 function release(e, padroes) {
