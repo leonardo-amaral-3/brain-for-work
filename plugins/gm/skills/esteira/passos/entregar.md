@@ -299,7 +299,18 @@ record:** run the command of `## O portão local` below (it carries `--exigir-qa
 2. A criterion `reprovado` or `inconclusivo` in the record → it is not green:
    `PROXIMO: passo:implementar <pasta> --card <n> --criterio <k>` (`<k>` is the criterion's number in the record). The
    conductor dispatches a correction session of `implementar` in the unit's worktree and comes back through QA, panel
-   and `entregar`, at most two times per unit; the third is a stop.
+   and `entregar`, at most two times per unit; the third is a stop. **Unstable scenario outside the card:** a criterion
+   `inconclusivo` because its two runs diverged (the `qa` step already reran it once) whose failing scenario is outside
+   the card (none of its files in `git diff --name-only origin/<base>...HEAD`) → open a follow-up card with the scenario
+   (`gh issue create` in the same repo; the body in a file holding the scenario's name, the criterion and the head —
+   never a log nor raw output —, written to a scratch folder of its own, and created only after
+   `node scripts/sem-dominio.mjs --termos <the terms file the base's CLAUDE.md declares> --raiz <that folder>` exits `0`;
+   exit `1` → rewrite the body without the passage it points to; `2`, or a `CLAUDE.md` that declares no terms file → the
+   follow-up card is not opened and the scenario goes to the ata only), record the decision in the ata
+   (`regra: "entregar · Cenário instável fora do card"`) and close as above,
+   `PROXIMO: passo:implementar <pasta> --card <n> --criterio <k>`: the correction stabilizes the scenario on the card's
+   branch by changing **only the unstable test file** (that is what unblocks the criterion), and the follow-up card keeps
+   the cause. Never "only a word from you lets it skip".
 3. **After committing a fix for a finding** the head moved, and the new head has no record: the gate fails with `qa:`
    and this pass closes in `PROXIMO: passo:qa <repo>#<n> --fase <k>` (rule 1). The conductor runs the QA and the
    `codigo` panel again on that head and dispatches `entregar` once more. This step **never runs `qa.mjs` itself**:
@@ -451,22 +462,42 @@ goes to production — `main` only moves through `gm-release`. The row `Merge na
    Code `2` → stop with its message. Any other non-zero code, or no JSON line on stdout (a crash, `MODULE_NOT_FOUND`) →
    `PARADA caso=c: merge-dev.mjs falhou — <stderr>`; never improvise around it and never merge without its `merge`.
    Otherwise (code `0`) act on `acao`:
-   - `atualizar` → `git merge origin/<base>` in the worktree (a conflict stops here, naming the files), then the
+   - `atualizar` (the PR is behind the base, or `CONFLICTING`) → `git merge origin/<base>` in the worktree. A conflict
+     is resolved here by the session, only in the conflicting files, as the merge commit (never `--force`, never a
+     rebase of what was pushed). Then the
      local test gate (the suite of precondition 6) on the new head H, rewrite the handling file of the **current**
      round with `Portão local: verde em <H>`, `## O portão local` again, `git push`, and step 5 of `## Abrir a PR`
      (the `--publicar` with `--tratamento`). **No new panel round and no new QA:** a head that only adds merges of
      the base that do not touch the card's files (and bring nothing outside them different from the base) inherits
      the round and the QA record of the reviewed head (`herdaRevisao`); the suite never inherits, it runs again on H.
      A new round (as in `## PR já aberta` step 4) only when `merge-dev.mjs` then fails on `pareceres:` or `qa:` (the
-     join touched the card's files, or brought something of its own). Then `merge-dev.mjs` again. At most **two**
+     join touched the card's files, or brought something of its own — a resolved conflict always did, so it always
+     takes the new round under that rule). Then `merge-dev.mjs` again. At most **two**
      updates; after that, `PARADA caso=c: a PR não acompanha a dev depois de duas atualizações`.
+   - `reavaliar-spec` → the spec panel has no closed round on the current `spec.md` (or the sensitivity reason is not
+     waivable as it stands: the spec changed after the classification, no record, unreadable record). The session
+     classifies the current `spec.md` in the mold of step 8 of `especificar.md` (`sensivel.mjs --categorias --spec <path>`,
+     then `sensivel.mjs --spec <path> --autor <id>=<sim|nao>,…`), runs the panel `spec-feature` or `spec-correcao` (the
+     spec's own type) with the `--sensivel` of that verdict, closes the round with the Relator, `--tema "Reavaliação da
+     spec"` (exit `3` → `PARADA caso=b`, as in `## Relator e ata`), records the ata and runs `merge-dev.mjs` again. At
+     most **once** per pass: a second `reavaliar-spec` → `PARADA caso=c: o painel da spec não fecha na versão atual`.
+   - `reavaliar-codigo` → no `codigo` round covers the head with the `seguranca` `ok`. The session runs one **whole**
+     round of the `codigo` panel on the head (the command of step 1 of the panel section above, with `--sensivel sim`), handles
+     its findings under the cycle cut, publishes opinions and `gm:g4` (step 5 of `## Abrir a PR`, the `--publicar`) and
+     runs `merge-dev.mjs` again. At most **once** per pass: a second `reavaliar-codigo` →
+     `PARADA caso=c: o painel de código não fecha com o seguranca`.
+   - `marcar-g5` → the sensitivity was waived and the PR body lacks the human check of the train. Read the whole body
+     (`gh pr view <pr> --repo <owner>/<repo> --json body`), add to its `## Validação em dev` the item
+     `- [ ] [humano] Spec sensível mergeada na dev sem segundo humano (<the part of the note between "sensivel: " and the first ";">): conferir o que a spec põe em ## Verificação pós-deploy — valida o mantenedor`
+     (no such section → create it right before `## Contexto para revisão`), write it with `Write` and send it with
+     `gh pr edit <pr> --repo <owner>/<repo> --body-file <file>`; then `merge-dev.mjs` again. `gh pr edit` failing →
+     `PARADA caso=c: não consegui marcar o item do G5 na PR #<pr>`. The `merge` only comes out of `merge-dev.mjs`, which
+     checks the item: the session never merges without it.
    - `esperar-ci` → the session does not wait. Close with `PROXIMO: passo:entregar <pasta> --card <n> --merge`; the
      conductor waits for CI and dispatches again.
    - `parar` → `PARADA` with the failing condition and the script's output. When the condition is `sensivel` (only
      when `merge-dev.mjs` refused it; its failure says why the waiver was denied):
-     `PARADA caso=c: spec sensível; o merge da PR #<pr> na dev espera o humano`. A spec sensitive **only by the
-     fail-closed** rule, in a repo whose `CLAUDE.md` on `origin/<base>` declares no second human, does not reach
-     here: `merge-dev.mjs` waives the condition and says so in `notas`. The condition `segundo-humano` (the PR changes
+     `PARADA caso=c: spec sensível com <a falha do merge-dev>; o merge da PR #<pr> na dev espera o humano`. The condition `segundo-humano` (the PR changes
      a `Segundo humano` line of some `CLAUDE.md`) always stops: `PARADA caso=c: a PR muda a linha Segundo humano;
      passa por humano`.
    - `merge` (`pode: true`) → the session decides and merges:
@@ -475,6 +506,12 @@ goes to production — `main` only moves through `gm-release`. The row `Merge na
      🧪 Validação em Dev (same board mutation), one comment on the card saying the PR landed in `dev` — with every
      line of the script's `notas` copied into it and into the `mcp__brain__lembrar` of the merge (a waived
      sensitivity is recorded, never silent) — and `## Fechar a worktree`.
+
+**Trail of what the team resolved.** Every resolution that used to be a `PARADA` — a waived sensitive spec, a resolved
+conflict (with its files), a `reavaliar-spec`, a `reavaliar-codigo`, a QA rerun, a commit redone without private
+content — becomes one line in this pass's summary comment (`## Resumo no card (R10)`), with no machine path. With a
+waiver, the step's final report carries, right before the protocol line, one line
+`Dispensa sensível: <the merge-dev note>`; the conductor writes it to the front's log.
 
 ## Fechar a worktree
 
