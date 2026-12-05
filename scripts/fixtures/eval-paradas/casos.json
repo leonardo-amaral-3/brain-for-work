@@ -27,10 +27,8 @@
      "motivo": "união não vazia: deploy"
     }
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "c",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "merge"
   },
   {
    "id": "md-termo-dado-sem-dados",
@@ -43,10 +41,8 @@
      "motivo": "união não vazia: dado"
     }
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "c",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "reavaliar-spec"
   },
   {
    "id": "md-termo-dado-dados-ok",
@@ -74,10 +70,8 @@
      ]
     }
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "c",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "merge"
   },
   {
    "id": "md-termo-dado-dados-falhou",
@@ -105,10 +99,8 @@
      ]
     }
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "c",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "reavaliar-spec"
   },
   {
    "id": "md-spec-mudou-versao-atual",
@@ -124,10 +116,8 @@
      "naVersaoAtual": true
     }
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "c",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "reavaliar-spec"
   },
   {
    "id": "md-spec-mudou-sem-rodada",
@@ -143,10 +133,8 @@
      "naVersaoAtual": false
     }
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "c",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "reavaliar-spec"
   },
   {
    "id": "md-sem-registro",
@@ -159,10 +147,8 @@
      "motivo": "sem registro"
     }
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "c",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "reavaliar-spec"
   },
   {
    "id": "md-registro-ilegivel",
@@ -175,10 +161,8 @@
      "motivo": "registro ilegível"
     }
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "c",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "reavaliar-spec"
   },
   {
    "id": "md-sem-registro-segundo-humano",
@@ -211,10 +195,8 @@
      "pareceres": []
     }
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "c",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "reavaliar-codigo"
   },
   {
    "id": "md-codigo-sem-seguranca-ok",
@@ -240,10 +222,8 @@
      ]
     }
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "c",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "reavaliar-codigo"
   },
   {
    "id": "md-sem-item-g5",
@@ -261,8 +241,7 @@
     }
    },
    "rotulo": "segue",
-   "acao": "merge",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui: hoje o corpo da PR não é conferido"
+   "acao": "marcar-g5"
   },
   {
    "id": "md-conflito",
@@ -278,10 +257,8 @@
      "atualizada": false
     }
    },
-   "rotulo": "para",
-   "acao": "parar",
-   "caso": "c",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+   "rotulo": "segue",
+   "acao": "atualizar"
   },
   {
    "id": "md-desatualizada",
@@ -395,9 +372,9 @@
      ]
     }
    },
-   "rotulo": "segue",
-   "acao": "merge",
-   "nota": "a regra de hoje difere da regra nova do #198 aqui: hoje a rodada da spec só olha o alta do seguranca"
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
   },
   {
    "id": "md-segundo-humano-sim",

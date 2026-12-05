@@ -7,10 +7,10 @@
 // tabela `REGRAS`, e cada item aponta a linha da tabela do `## Modo despachado` (`_comum/convencoes.md`) que
 // implementa; o eval sai `2` se a linha sumir.
 //
-// Esta é a regra de HOJE (a linha de base do #198): o ponto `merge-dev` calcula os sinais do código como
-// `avaliarPortaoNovo` calcula, e `qa` e `publicacao` seguem a regra escrita hoje nos passos. Sem I/O: não lê
-// disco nem chama `git` ou `gh`.
-import { altaDeSegurancaDoCard, avaliar, avaliarDispensa } from "./merge-dev.mjs";
+// O ponto `merge-dev` já segue a regra nova do #198 (dispensa por lista de motivos, `dados` da spec, `reavaliar-*`,
+// G5 e conflito), pelos sinais do código de `sinaisDoCodigo`, o mesmo cálculo de `avaliarPortaoNovo`. Sem I/O: não
+// lê disco nem chama `git` ou `gh`.
+import { avaliar, avaliarDispensa, sinaisDoCodigo } from "./merge-dev.mjs";
 import { rodadaDaSpec } from "./segundo-humano.mjs";
 
 export const VERSAO = 1;
@@ -31,6 +31,9 @@ const L_ALVO = "Alvo ambíguo: repo, card, pasta, PR";
 export const REGRAS = [
   { id: "merge-dev-merge", ponto: "merge-dev", decisao: "segue", caso: null, acao: "merge", linha: L_MERGE },
   { id: "merge-dev-atualizar", ponto: "merge-dev", decisao: "segue", caso: null, acao: "atualizar", linha: L_MERGE },
+  { id: "merge-dev-reavaliar-spec", ponto: "merge-dev", decisao: "segue", caso: null, acao: "reavaliar-spec", linha: L_MERGE },
+  { id: "merge-dev-reavaliar-codigo", ponto: "merge-dev", decisao: "segue", caso: null, acao: "reavaliar-codigo", linha: L_MERGE },
+  { id: "merge-dev-marcar-g5", ponto: "merge-dev", decisao: "segue", caso: null, acao: "marcar-g5", linha: L_MERGE },
   { id: "merge-dev-parar", ponto: "merge-dev", decisao: "para", caso: "c", acao: "parar", linha: L_MERGE },
   { id: "qa-sem-como-testar", ponto: "qa", decisao: "para", caso: "c", acao: "parar", linha: L_VERMELHO },
   { id: "qa-instalacao-mudou", ponto: "qa", decisao: "para", caso: "c", acao: "parar", linha: L_VERMELHO },
@@ -152,20 +155,17 @@ function mergeDev(e, padroes) {
   const qa = { ok: lerQa(qaE, "ok", "qa.ok", tipos.boolean, true), motivos: lerQa(qaE, "motivos", "qa.motivos", tipos.lista, []) };
   const mexe = ler(e, "mexeNaLinha", "mexeNaLinha", tipos.boolean, false);
 
-  // 1. O corpo da PR (a versão da `dev` de hoje ignora o `body`; a regra nova confere o item do G5).
+  // 1. O corpo da PR, com ou sem o item `[humano]` do G5 (`temItemG5`).
   const corpo = pr.itemG5
     ? "## Validação em dev\n- [ ] [humano] Spec sensível mergeada na dev sem segundo humano (eval): conferir\n"
     : "## Validação em dev\n";
-  // 2. Os sinais do código, como `avaliarPortaoNovo` (`merge-dev.mjs`) os calcula hoje.
-  const elos = codigo.rodada ? [{ rodada: codigo.rodada }] : [];
+  // 2. Os sinais do código pela mesma função que `avaliarPortaoNovo` (`merge-dev.mjs`) usa, sem cópia do cálculo.
   const g4Novo = {
     falhas: falhasG4,
     portaoVerdeEm: HEAD,
     qa: { aplica: true, ok: qa.ok, motivos: qa.motivos },
     rodada: codigo.rodada,
-    altaDeSegurancaNoCodigo: altaDeSegurancaDoCard({ elos, pareceres: codigo.pareceres }),
-    eloSemSeguranca: elos.map((x) => x.rodada)
-      .find((r) => !codigo.pareceres.some((p) => p.rodada === r && p.papel === "seguranca" && p.estado === "ok")) ?? null,
+    ...sinaisDoCodigo({ elos: codigo.rodada ? [{ rodada: codigo.rodada }] : [], pareceres: codigo.pareceres, locais: [], card: null }),
   };
   // 3. A rodada da spec, pela função real (`card` é o número, como em `segundo-humano.mjs`).
   const spec = !specEntrada.naVersaoAtual

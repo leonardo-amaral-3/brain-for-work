@@ -87,17 +87,23 @@ const instante = (rodada) => String(rodada).split("-").at(-1);
 /**
  * A rodada do painel da spec do card (`card` = número, `repo` = `<owner>/<repo>` da PR) que revisou a versão
  * atual (`shaCorpo`), entre os `pareceres` locais válidos; mais de uma → a mais recente. Nunca pela data só.
- * Devolve `{ ok, rodada, motivo, alta, pareceres }`: `ok` só com o `seguranca` `ok` e sem achado `alta`.
+ * Devolve `{ ok, rodada, motivo, alta, altaPapel, dados, pareceres }`: `ok` só com o `seguranca` `ok` e sem achado
+ * `alta` de `seguranca` nem de `dados` (#198; `seguranca` primeiro). `dados`: `"ok"` quando algum parecer `dados` da
+ * rodada está `ok`, `"falhou"` quando há parecer `dados` e nenhum `ok`, null quando não há.
  */
 export function rodadaDaSpec({ pareceres, card, repo, shaCorpo }) {
   const doCard = (p) => card !== null && mesmoCard(p.card, { numero: card, repo });
   const casam = pareceres.filter((p) => ETAPAS_DA_SPEC.includes(p.etapa) && doCard(p) && p.artefato?.sha256_corpo === shaCorpo);
-  if (card === null || casam.length === 0) return { ok: false, rodada: null, motivo: "sem rodada do painel da spec na versão atual", alta: null, pareceres: [] };
+  if (card === null || casam.length === 0) return { ok: false, rodada: null, motivo: "sem rodada do painel da spec na versão atual", alta: null, altaPapel: null, dados: null, pareceres: [] };
   const rodada = [...new Set(casam.map((p) => p.rodada))].sort((a, b) => instante(a).localeCompare(instante(b)) || a.localeCompare(b)).at(-1);
   const daRodada = casam.filter((p) => p.rodada === rodada);
   const seguranca = daRodada.filter((p) => p.papel === "seguranca");
-  const alta = seguranca.flatMap((p) => p.achados).find((a) => a.severidade === "alta") ?? null;
-  if (alta) return { ok: false, rodada, motivo: `alta do seguranca na spec (${alta.id})`, alta: alta.id, pareceres: daRodada };
-  if (!seguranca.some((p) => p.estado === "ok")) return { ok: false, rodada, motivo: `sem parecer ok do seguranca na rodada da spec (${rodada})`, alta: null, pareceres: daRodada };
-  return { ok: true, rodada, motivo: null, alta: null, pareceres: daRodada };
+  const doDados = daRodada.filter((p) => p.papel === "dados");
+  const dados = doDados.length === 0 ? null : doDados.some((p) => p.estado === "ok") ? "ok" : "falhou";
+  for (const papel of ["seguranca", "dados"]) {
+    const alta = daRodada.filter((p) => p.papel === papel).flatMap((p) => p.achados ?? []).find((a) => a.severidade === "alta") ?? null;
+    if (alta) return { ok: false, rodada, motivo: `alta do ${papel} na spec (${alta.id})`, alta: alta.id, altaPapel: papel, dados, pareceres: daRodada };
+  }
+  if (!seguranca.some((p) => p.estado === "ok")) return { ok: false, rodada, motivo: `sem parecer ok do seguranca na rodada da spec (${rodada})`, alta: null, altaPapel: null, dados, pareceres: daRodada };
+  return { ok: true, rodada, motivo: null, alta: null, altaPapel: null, dados, pareceres: daRodada };
 }

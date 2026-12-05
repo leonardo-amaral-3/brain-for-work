@@ -114,7 +114,7 @@ try {
   {
     const { r, saida } = rodar(cenarioBase());
     afirmar(r.status === 0 && saida?.pode === true && saida.acao === "merge" && saida.head === head, "CI verde, atualizada, G4 tratado, spec limpa → pode true, merge, head do gh");
-    afirmar(saida && Object.values(saida.condicoes).every((v) => v === true) && Object.keys(saida.condicoes).join() === "base,mergeavel,atualizada,ci,g4,sensivel,segundo-humano" && saida.falhas.length === 0 && Array.isArray(saida.notas) && saida.notas.length === 0, "as sete condições true, nenhuma falha e notas vazia");
+    afirmar(saida && Object.values(saida.condicoes).every((v) => v === true) && Object.keys(saida.condicoes).join() === "base,mergeavel,atualizada,ci,g4,sensivel,g5,segundo-humano" && saida.falhas.length === 0 && Array.isArray(saida.notas) && saida.notas.length === 0, "as oito condições true (o g5 vale sem dispensa), nenhuma falha e notas vazia");
     const sem = rodar(cenarioBase(), { ci: "nao" });
     afirmar(sem.saida?.pode === true && sem.saida.acao === "merge", "--ci nao com o Portão local verde no head atual → pode");
     const chamadas = readFileSync(arquivoCenario + ".chamadas", "utf8");
@@ -143,7 +143,7 @@ try {
   console.log("mergeável");
   {
     const { saida } = mudar((c) => { c.pr.mergeable = "CONFLICTING"; });
-    afirmar(saida?.condicoes.mergeavel === false && saida.acao === "parar", "CONFLICTING → parar");
+    afirmar(saida?.condicoes.mergeavel === false && saida.acao === "atualizar", "CONFLICTING → atualizar (a sessão resolve o conflito, #198)");
     const u = mudar((c) => { c.pr.mergeable = "UNKNOWN"; }).saida;
     afirmar(u?.condicoes.mergeavel === false, "UNKNOWN não é mergeável");
   }
@@ -308,7 +308,7 @@ try {
 
     let saida = novo(ok2);
     afirmar(saida?.pode === true && saida.acao === "merge" && saida.condicoes.g4 === true, "pareceres ok no head, nada a tratar e Portão local verde → pode");
-    afirmar(Object.keys(saida.condicoes).join() === "base,mergeavel,atualizada,ci,g4,sensivel,segundo-humano", "sem `qa` na política não entra condição nova (a forma da saída não muda)");
+    afirmar(Object.keys(saida.condicoes).join() === "base,mergeavel,atualizada,ci,g4,sensivel,g5,segundo-humano", "sem `qa` na política não entra condição nova (só o g5 do #198)");
     saida = novo(ok2, { ci: "sim" });
     afirmar(saida?.pode === true, "com --ci sim e checks verdes também passa");
 
@@ -469,8 +469,11 @@ try {
     const limpos = [cp(parecerCod("revisor")), cp(parecerCod("arquiteto")), cp(parecerCod("seguranca")), g4()];
     const cfg = join(raiz, "config-177.json");
     writeFileSync(cfg, JSON.stringify({ autores: ["dono"] }));
-    const pr177 = ({ comentarios = limpos, head = hy, branch = "feat/81-y", base = "dev", basePr = base, spec = spec2, issues = {}, extra = [] } = {}) => {
-      writeFileSync(arquivoCenario, JSON.stringify({ pr: { state: "OPEN", baseRefName: basePr, mergeable: "MERGEABLE", headRefOid: head, headRefName: branch, body: "Card: #81\nx", comments: comentarios }, checks: [], issues }));
+    // O corpo da PR traz o item `[humano]` do G5 (#198): sem ele, a dispensa vira `marcar-g5`, nunca `merge`.
+    const ITEM_G5 = "- [ ] [humano] Spec sensível mergeada na dev sem segundo humano (só por fail-closed): conferir o que a spec põe em ## Verificação pós-deploy — valida o mantenedor";
+    const corpoComG5 = `Card: #81\nx\n\n## Validação em dev\n${ITEM_G5}\n\n## Contexto para revisão\ny\n`;
+    const pr177 = ({ comentarios = limpos, head = hy, branch = "feat/81-y", base = "dev", basePr = base, spec = spec2, issues = {}, extra = [], corpo = corpoComG5 } = {}) => {
+      writeFileSync(arquivoCenario, JSON.stringify({ pr: { state: "OPEN", baseRefName: basePr, mergeable: "MERGEABLE", headRefOid: head, headRefName: branch, body: corpo, comments: comentarios }, checks: [], issues }));
       const r = spawnSync(process.execPath, [script, "--repo", "o/r", "--pr", "7", "--spec", spec, "--base", base, "--ci", "nao", "--config", cfg, ...extra], { cwd: c2, encoding: "utf8", timeout: 60000, env: { PATH: `${bin}:${process.env.PATH}`, HOME: raiz, GH_FALSO: arquivoCenario, ...ambienteGit } });
       try { return JSON.parse(r.stdout.trim()); } catch { return { erro: r.stderr }; }
     };
@@ -481,15 +484,44 @@ try {
     afirmar(saida?.notas?.length === 1 && nota.startsWith("sensivel: só por fail-closed (Spec sensível: ") && nota.includes("sem segundo humano (CLAUDE.md do repo em origin/dev)")
       && nota.includes(`aceito com o painel de IA independente (rodada ${RC})`) && nota.includes("Jev: desligado") && nota.includes(`painel da spec: rodada ${RSPEC} (`), "a nota traz a linha do --consultar, o rótulo da fonte, a rodada, o motivo do Jev e a rodada da spec");
     afirmar(/seguranca [0-9a-f]{12}/.test(nota) && !nota.includes(raiz), "a nota leva os 12 primeiros do sha256 de cada parecer da spec, e nenhum caminho");
+    afirmar(nota.endsWith("; freio: item [humano] na Validação em dev"), "a nota termina no freio do G5 (#198)");
 
+    // #198: o freio que substitui a parada é o item `[humano]` do G5, conferido aqui, nunca só pela prosa.
+    saida = pr177({ corpo: "Card: #81\nx" });
+    afirmar(saida?.pode === false && saida.condicoes.sensivel === true && saida.condicoes.g5 === false && saida.acao === "marcar-g5", "dispensa sem o item [humano] no corpo → marcar-g5, nunca merge");
+    saida = pr177({ corpo: `Card: #81\n\n## Contexto para revisão\n${ITEM_G5}\n` });
+    afirmar(saida?.acao === "marcar-g5", "o item fora da seção ## Validação em dev não conta → marcar-g5");
+
+    // #198: a dispensa vale para o termo (`união não vazia`), com o `dados` exigido quando a categoria é dado/migration.
+    const zero = Object.fromEntries(cats.map((c) => [c, []]));
+    registrar({ ...zero, deploy: ["jev-sim"] });
+    saida = pr177();
+    afirmar(saida?.pode === true && saida.acao === "merge" && saida.condicoes.sensivel === true && saida.notas[0]?.startsWith("sensivel: união não vazia: deploy ("), "`jev-sim` só em deploy → a dispensa vale (#198), com o motivo na nota");
     registrar({ ...soFail, dado: ["autor", "jev-indisponivel"] });
     saida = pr177();
-    afirmar(saida?.pode === false && saida.condicoes.sensivel === false && saida.acao === "parar" && saida.notas.length === 0, "`autor` numa categoria → recusa como hoje");
-    registrar({ ...soFail, deploy: ["jev-sim"] });
+    afirmar(saida?.pode === false && saida.condicoes.sensivel === false && saida.acao === "reavaliar-spec" && saida.falhas.some((f) => f.includes("dispensa negada: sem parecer do dados na rodada da spec")), "`autor` em dado sem o dados na rodada da spec → reavaliar-spec");
+    gravarRodadaSpec([parecerSpec("seguranca"), parecerSpec("produto"), parecerSpec("dados")]);
+    afirmar(pr177()?.acao === "merge", "`autor` em dado com o dados ok na rodada da spec → merge");
+    gravarRodadaSpec([parecerSpec("seguranca"), parecerSpec("dados", { achados: [{ ...altaSpec, id: `${RSPEC}/dados-1` }] })]);
     saida = pr177();
-    afirmar(saida?.pode === false && saida.condicoes.sensivel === false && saida.acao === "parar", "`jev-sim` numa categoria → recusa");
+    afirmar(saida?.pode === false && saida.acao === "parar" && saida.falhas.some((f) => f.includes("dispensa negada: alta do dados na spec")), "`alta` do dados na rodada da spec → parar");
+    gravarRodadaSpec([parecerSpec("seguranca"), parecerSpec("produto")]);
+    registrar({ ...soFail, deploy: ["jev-sim"] });
+    afirmar(pr177()?.acao === "reavaliar-spec", "`jev-sim` em deploy com dado na união → reavaliar-spec (falta o dados)");
     registrar({ ...soFail, deploy: ["confianca-baixa"] });
     afirmar(pr177()?.pode === true, "`confianca-baixa` conta como fail-closed");
+    registrar(soFail);
+
+    // #198: `spec mudou depois da classificação` e registro ilegível não se dispensam: a equipe reclassifica.
+    writeFileSync(spec2, texto2 + "rodada 2\n"); // dentro de ## Pareceres do painel: o corpo da spec é o mesmo
+    saida = pr177();
+    afirmar(saida?.acao === "reavaliar-spec" && saida.falhas.some((f) => f.includes("motivo não dispensável: spec mudou depois da classificação")), "spec mudou depois da classificação → reavaliar-spec");
+    writeFileSync(spec2, texto2);
+    writeFileSync(reg2, "lixo");
+    saida = pr177();
+    afirmar(saida?.acao === "reavaliar-spec" && saida.falhas.some((f) => f.includes("motivo não dispensável: registro ilegível")), "registro ilegível → reavaliar-spec");
+    saida = pr177({ base: "base-sim" });
+    afirmar(saida?.acao === "parar" && saida.falhas.some((f) => f.includes("dispensa negada: sem segundo humano não declarado")), "registro ilegível com Segundo humano declarado → parar");
     registrar(soFail);
 
     // A dispensa vale só para a PR cuja base é a --base: empilhada por `Motivo da base`, o --base escolheria de
@@ -539,7 +571,7 @@ try {
     saida = pr177({ comentarios: [cp(parecerCod("revisor")), cp(parecerCod("arquiteto")), g4()] });
     afirmar(saida?.condicoes.g4 === false && saida.pode === false, "sem o parecer do seguranca no código → g4 falha (o papel é exigido com spec sensível)");
     saida = pr177({ comentarios: [cp(parecerCod("revisor")), cp(parecerCod("arquiteto")), g4()], extra: ["--papeis", "revisor,arquiteto"] });
-    afirmar(saida?.condicoes.g4 === true && saida.condicoes.sensivel === false && saida.acao === "parar" && saida.falhas.some((f) => f.includes(`dispensa negada: sem parecer ok do seguranca na rodada de código ${RC}`)), "`--papeis` sem o seguranca e rodada sem ele → g4 passa, mas a dispensa é negada");
+    afirmar(saida?.condicoes.g4 === true && saida.condicoes.sensivel === false && saida.acao === "reavaliar-codigo" && saida.falhas.some((f) => f.includes(`dispensa negada: sem parecer ok do seguranca na rodada de código ${RC}`)), "`--papeis` sem o seguranca e rodada sem ele → g4 passa, a dispensa é negada e a ação é reavaliar-codigo (#198)");
 
     // #177 critérios 3, 5 e 7: cadeia de rodadas publicada, `alta` do seguranca num elo anterior, card de
     // follow-up que cita a PR, e herança de head depois de um merge da dev.

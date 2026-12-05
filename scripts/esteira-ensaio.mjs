@@ -20,7 +20,8 @@
 //   ambiente  um repo com `package-lock.json` versionado e sem `node_modules` no checkout: o condutor roda o
 //             `npm ci` falso em cada worktree antes da sessão, e a frente anda até a PR sem `PARADA`.
 // E o cenário 5, "sem trava" (#177): cinco frentes que chegam à `dev` sem parar, cada uma pelo motivo que antes a
-// travava — A: spec sensível só pelo fail-closed com `Segundo humano: não`; B: sessão sem progresso (o vigia mata
+// travava — A: spec sensível só pelo fail-closed com `Segundo humano: não` (#198: o `merge-dev.mjs` pede `marcar-g5`,
+// o `entregar` põe o item `[humano]` no `## Validação em dev` da PR, e só então o `merge`); B: sessão sem progresso (o vigia mata
 // e relança uma vez); C: o `entregar` pede `implementar --criterio 1`; D: `gh pr update-branch` (merge da `dev`)
 // sem rodada nova; E: rodada 2 só com `media`, que vai a um card de follow-up que cita a PR, sem rodada 3. Ali o
 // `entregar --merge` do ensaio publica a cadeia de rodadas e roda o `merge-dev.mjs` de verdade: só mergeia com
@@ -103,7 +104,9 @@ async function papelPainel() {
 //     em diante → `card #<f>`, um card de follow-up único que cita a PR), roda o `merge-dev.mjs` de verdade e só
 //     então deixa o falso mergear. `acao: "atualizar"` → `gh pr update-branch`, puxa a branch, reescreve o
 //     `Portão local` do head novo (a suíte roda de novo; a revisão não) e consulta outra vez. Recusa → PARADA
-//     caso=c com o marcador no card. Cada consulta vai a `$FALSO_DIR/merge-dev.jsonl`.
+//     caso=c com o marcador no card. `acao: "marcar-g5"` (#198) → acrescenta o item `[humano]` ao `## Validação em
+//     dev` do corpo da PR, como o passo faz pelo `gh pr edit` (o `gh` falso não tem `pr edit`: o corpo vai direto ao
+//     `prs/<n>.json` dele), e consulta outra vez. Cada consulta vai a `$FALSO_DIR/merge-dev.jsonl`.
 // `$FALSO_DIR/ensaio.json` {"<card>": {devAvanca: true}}: antes do merge, outra frente chega à `dev` (um commit
 // que não toca arquivo do card), para o `update-branch` ter o que juntar.
 async function papelClaude() {
@@ -223,6 +226,14 @@ async function papelClaude() {
           writeFileSync(f, g4De(r, cadeia.length - 1, novo));
           gh("api", "-X", "PATCH", `repos/${repo}/issues/comments/${idUltimoG4}`, "-F", `body=@${f}`);
           rmSync(f, { force: true });
+          v = consultar();
+        }
+        if (v?.acao === "marcar-g5") {
+          const trecho = /^sensivel: ([^;]*);/.exec(v.notas?.[0] ?? "")?.[1] ?? "sensível";
+          const arq = readdirSync(join(dir, "prs")).map((f) => join(dir, "prs", f)).find((f) => JSON.parse(readFileSync(f, "utf8")).number === pr.number);
+          const atual = JSON.parse(readFileSync(arq, "utf8"));
+          const item = `- [ ] [humano] Spec sensível mergeada na dev sem segundo humano (${trecho}): conferir o que a spec põe em ## Verificação pós-deploy — valida o mantenedor`;
+          writeFileSync(arq, JSON.stringify({ ...atual, body: `${atual.body ?? `Card: #${card}\n`}\n## Validação em dev\n${item}\n` }));
           v = consultar();
         }
         if (v?.pode !== true) throw new Error(`merge-dev recusou: ${(v?.falhas || ["sem saída"]).join("; ")}`);
@@ -801,7 +812,10 @@ console.log("cenário 5: sem trava (#177) — cinco frentes chegam à dev, cada 
     const nota = s.notas?.[0] ?? "";
     const rod = codigo(x).at(-1)?.rodada;
     afirmar(s.condicoes?.sensivel === true && s.condicoes?.["segundo-humano"] === true, "A (critério 1): spec sensível só pelo fail-closed, sem segundo humano → a condição sensivel é dispensada");
-    afirmar(nota.startsWith("sensivel: só por fail-closed (Spec sensível: ") && nota.includes("sem segundo humano (CLAUDE.md do repo em origin/dev)") && nota.includes(`aceito com o painel de IA independente (rodada ${rod})`) && nota.includes("Jev: desligado") && nota.includes(`painel da spec: rodada ${rodadaSpec}`), `A: a nota traz a linha do --consultar, o rótulo, a rodada do código, o Jev e a rodada da spec (${nota.slice(0, 160)}…)`);
+    const acoes = consultas(A).map((c) => c.saida?.acao);
+    const corpoPr = A.prs().find((p) => p.state === "MERGED")?.body ?? "";
+    afirmar(acoes.join(" → ") === "marcar-g5 → merge" && s.condicoes?.g5 === true && /^## Validação em dev\n- \[ \] \[humano\] Spec sensível mergeada na dev sem segundo humano \(só por fail-closed \(Spec sensível: .*\)\): conferir /m.test(corpoPr), `A (#198): sem o item [humano] o merge-dev pediu marcar-g5, e só com ele no ## Validação em dev mergeou (${acoes.join(" → ")})`);
+    afirmar(nota.startsWith("sensivel: só por fail-closed (Spec sensível: ") && nota.includes("sem segundo humano (CLAUDE.md do repo em origin/dev)") && nota.includes(`aceito com o painel de IA independente (rodada ${rod})`) && nota.includes("Jev: desligado") && nota.includes(`painel da spec: rodada ${rodadaSpec}`) && nota.endsWith("; freio: item [humano] na Validação em dev"), `A: a nota traz a linha do --consultar, o rótulo, a rodada do código, o Jev, a rodada da spec e o freio do G5 (${nota.slice(0, 160)}…)`);
     afirmar(codigo(x).every((r) => r.papeis?.seguranca === "ok"), `A: o seguranca entrou em toda rodada de código (spec sensível) (${JSON.stringify(codigo(x).map((r) => r.papeis))})`);
     afirmar(!nota.includes(raizTmp), "A: a nota não leva caminho");
   }
