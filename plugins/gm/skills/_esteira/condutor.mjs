@@ -680,7 +680,13 @@ class Condutor {
     const outra = achar(this.lugar.raiz, n);
     if (outra) return outra;
     const destino = join(this.lugar.raiz, pasta);
-    cpSync(dirname(caminho), destino, { recursive: true, force: false, errorOnExist: false });
+    // Falha de disco (EACCES, ENOSPC, raiz montada e ausente) para a unidade raiz com caso c, como a linha `Specs` sem
+    // resolução, e não vira erro do condutor. A mensagem leva só a pasta e o código do erro: ela vai para o card.
+    try {
+      cpSync(dirname(caminho), destino, { recursive: true, force: false, errorOnExist: false });
+    } catch (e) {
+      throw new Parada(`não levei a spec ${pasta} da cópia em <estado>/spec para a raiz Specs declarada: ${e.code ?? e.message}`, "c");
+    }
     log(`spec da frente levada de ${dirname(caminho)} para a raiz declarada (${destino})`);
     return mesma;
   }
