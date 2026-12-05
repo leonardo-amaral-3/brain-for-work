@@ -682,9 +682,15 @@ class Condutor {
     const destino = join(this.lugar.raiz, pasta);
     // Falha de disco (EACCES, ENOSPC, raiz montada e ausente) para a unidade raiz com caso c, como a linha `Specs` sem
     // resolução, e não vira erro do condutor. A mensagem leva só a pasta e o código do erro: ela vai para o card.
+    // A cópia vai primeiro para uma pasta irmã e entra com um rename (atômico no mesmo disco): um processo morto no
+    // meio não deixa `<raiz>/<pasta>/spec.md` sem o resto, o que a retomada tomaria por pasta completa.
+    const tmp = join(this.lugar.raiz, `.${pasta}.copia-${process.pid}`);
     try {
-      cpSync(dirname(caminho), destino, { recursive: true, force: false, errorOnExist: false });
+      rmSync(tmp, { recursive: true, force: true });
+      cpSync(dirname(caminho), tmp, { recursive: true, force: false, errorOnExist: false });
+      renameSync(tmp, destino);
     } catch (e) {
+      rmSync(tmp, { recursive: true, force: true });
       throw new Parada(`não levei a spec ${pasta} da cópia em <estado>/spec para a raiz Specs declarada: ${e.code ?? e.message}`, "c");
     }
     log(`spec da frente levada de ${dirname(caminho)} para a raiz declarada (${destino})`);
