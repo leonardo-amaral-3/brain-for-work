@@ -90,6 +90,15 @@ export function linhaResultado(texto) {
   return j ? JSON.stringify(j) : null;
 }
 
+// As linhas do resultado final (aparadas) que começam por `prefixo`, ou [] sem resultado: é por onde o condutor lê
+// o que uma sessão anunciou antes da linha de despacho (a `Dispensa sensível:` do `entregar`, #198).
+export function linhasDoResultado(texto, prefixo) {
+  if (texto == null || texto === "") return [];
+  const j = objetoResultado(texto);
+  if (!j) return [];
+  return String(j.result ?? "").split("\n").map((l) => l.trim()).filter((l) => l.startsWith(prefixo));
+}
+
 // Julga a saída do `claude -p` (`--output-format json` ou `stream-json`).
 export function julgarSaida(texto) {
   const semLinha = (q) => ({ tipo: "erro", motivo: `saída sem linha de despacho (${q})` });
