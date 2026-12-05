@@ -125,6 +125,12 @@ norma antiga, que ficava fora deste repo, não existe mais nesta máquina), com 
    mesmo código `1` vermelho: a lista de categorias do classificador da `PARADA` é tirada dessa
    tabela, e o cliente que ele usa é o do `plugins/brain/hooks/jev.js`, que o teste roda pelo falso do #42.
 
+   Mudou `plugins/gm/skills/_esteira/lib/paradas.mjs`, `merge-dev.mjs`, `segundo-humano.mjs`, a tabela do `## Modo
+   despachado` ou `scripts/eval-paradas*`? A suíte inclui `node scripts/eval-paradas.mjs` e
+   `node scripts/eval-paradas-teste.mjs`; com o conjunto real do mantenedor,
+   `BRAIN_EVAL_ESTEIRA=<conjunto real do mantenedor> node scripts/eval-paradas.mjs --esperado segue=26,para=2`;
+   código `1` é **vermelho** (#198).
+
 Três portões valem para qualquer mudança, por ser repo público e por ter plugins e CLI: `node scripts/sem-dominio.mjs --termos <WS>/claude/brain-referencia/2026-12-02/termos.txt` sai `0`
 (sem `--permitir`; linha legítima que casa um termo leva `sem-dominio:ignorar`); mudou `.claude-plugin/`,
 `plugins/*/.claude-plugin/` ou um `hooks.json` → `node scripts/plugins-teste.mjs`; mudou `packages/brain-mcp/src/brain.ts`

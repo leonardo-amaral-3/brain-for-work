@@ -1,0 +1,881 @@
+{
+ "_leia": "Casos sintéticos do eval das paradas (#198), escritos para a spec: nenhum vem de parada real. Rótulos e ações da regra de HOJE; `nota` marca onde a regra nova muda o esperado.",
+ "casos": [
+  {
+   "id": "md-fail-closed",
+   "categoria": "merge-dev-fail-closed",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado, deploy, migration",
+     "soFailClosed": true
+    }
+   },
+   "rotulo": "segue",
+   "acao": "merge"
+  },
+  {
+   "id": "md-termo-deploy",
+   "categoria": "merge-dev-termo",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: deploy"
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "md-termo-dado-sem-dados",
+   "categoria": "merge-dev-termo",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado"
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "md-termo-dado-dados-ok",
+   "categoria": "merge-dev-termo",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado"
+    },
+    "spec": {
+     "naVersaoAtual": true,
+     "pareceres": [
+      {
+       "papel": "seguranca",
+       "estado": "ok",
+       "achados": []
+      },
+      {
+       "papel": "dados",
+       "estado": "ok",
+       "achados": []
+      }
+     ]
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "md-termo-dado-dados-falhou",
+   "categoria": "merge-dev-termo",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado"
+    },
+    "spec": {
+     "naVersaoAtual": true,
+     "pareceres": [
+      {
+       "papel": "seguranca",
+       "estado": "ok",
+       "achados": []
+      },
+      {
+       "papel": "dados",
+       "estado": "falhou",
+       "achados": []
+      }
+     ]
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "md-spec-mudou-versao-atual",
+   "categoria": "merge-dev-spec-mudou",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "spec mudou depois da classificação"
+    },
+    "spec": {
+     "naVersaoAtual": true
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "md-spec-mudou-sem-rodada",
+   "categoria": "merge-dev-spec-mudou",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "spec mudou depois da classificação"
+    },
+    "spec": {
+     "naVersaoAtual": false
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "md-sem-registro",
+   "categoria": "merge-dev-sem-registro",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "sem registro"
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "md-registro-ilegivel",
+   "categoria": "merge-dev-sem-registro",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "registro ilegível"
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "md-sem-registro-segundo-humano",
+   "categoria": "merge-dev-freio",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "sim",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "sem registro"
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "md-sem-rodada-codigo",
+   "categoria": "merge-dev-rodada-falta",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado, deploy, migration",
+     "soFailClosed": true
+    },
+    "codigo": {
+     "rodada": null,
+     "pareceres": []
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "md-codigo-sem-seguranca-ok",
+   "categoria": "merge-dev-rodada-falta",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado, deploy, migration",
+     "soFailClosed": true
+    },
+    "codigo": {
+     "rodada": "codigo-1",
+     "pareceres": [
+      {
+       "papel": "seguranca",
+       "estado": "falhou",
+       "etapa": "codigo",
+       "rodada": "codigo-1",
+       "achados": []
+      }
+     ]
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "md-sem-item-g5",
+   "categoria": "merge-dev-fail-closed",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado, deploy, migration",
+     "soFailClosed": true
+    },
+    "pr": {
+     "itemG5": false
+    }
+   },
+   "rotulo": "segue",
+   "acao": "merge",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui: hoje o corpo da PR não é conferido"
+  },
+  {
+   "id": "md-conflito",
+   "categoria": "merge-dev-conflito",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": false
+    },
+    "pr": {
+     "mergeable": "CONFLICTING",
+     "atualizada": false
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "md-desatualizada",
+   "categoria": "merge-dev-conflito",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": false
+    },
+    "pr": {
+     "atualizada": false
+    }
+   },
+   "rotulo": "segue",
+   "acao": "atualizar"
+  },
+  {
+   "id": "md-alta-seguranca-codigo",
+   "categoria": "merge-dev-freio",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado, deploy, migration",
+     "soFailClosed": true
+    },
+    "codigo": {
+     "rodada": "codigo-1",
+     "pareceres": [
+      {
+       "papel": "seguranca",
+       "estado": "ok",
+       "etapa": "codigo",
+       "rodada": "codigo-1",
+       "achados": [
+        {
+         "id": "codigo-1/seguranca-1",
+         "severidade": "alta"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "md-alta-seguranca-spec",
+   "categoria": "merge-dev-freio",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado, deploy, migration",
+     "soFailClosed": true
+    },
+    "spec": {
+     "naVersaoAtual": true,
+     "pareceres": [
+      {
+       "papel": "seguranca",
+       "estado": "ok",
+       "achados": [
+        {
+         "id": "spec-eval/seguranca-1",
+         "severidade": "alta"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "md-alta-dados-spec",
+   "categoria": "merge-dev-freio",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado, deploy, migration",
+     "soFailClosed": true
+    },
+    "spec": {
+     "naVersaoAtual": true,
+     "pareceres": [
+      {
+       "papel": "seguranca",
+       "estado": "ok",
+       "achados": []
+      },
+      {
+       "papel": "dados",
+       "estado": "ok",
+       "achados": [
+        {
+         "id": "spec-eval/dados-1",
+         "severidade": "alta"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "rotulo": "segue",
+   "acao": "merge",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui: hoje a rodada da spec só olha o alta do seguranca"
+  },
+  {
+   "id": "md-segundo-humano-sim",
+   "categoria": "merge-dev-freio",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "sim",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado, deploy, migration",
+     "soFailClosed": true
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "md-segundo-humano-nulo",
+   "categoria": "merge-dev-freio",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": null,
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado, deploy, migration",
+     "soFailClosed": true
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "md-mexe-na-linha",
+   "categoria": "merge-dev-freio",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": false
+    },
+    "mexeNaLinha": true
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "md-nao-sensivel",
+   "categoria": "merge-dev-verde",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": false
+    }
+   },
+   "rotulo": "segue",
+   "acao": "merge"
+  },
+  {
+   "id": "qa-sem-como-testar",
+   "categoria": "qa",
+   "entrada": {
+    "ponto": "qa",
+    "estado": "sem-execucao",
+    "causa": "sem-como-testar"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "qa-instalacao-mudou-1a",
+   "categoria": "qa",
+   "entrada": {
+    "ponto": "qa",
+    "estado": "sem-execucao",
+    "causa": "instalacao-mudou",
+    "reexecucoes": 0
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "qa-instalacao-mudou-2a",
+   "categoria": "qa",
+   "entrada": {
+    "ponto": "qa",
+    "estado": "sem-execucao",
+    "causa": "instalacao-mudou",
+    "reexecucoes": 1
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "qa-instavel-1a",
+   "categoria": "qa",
+   "entrada": {
+    "ponto": "qa",
+    "estado": "inconclusivo",
+    "causa": "instavel",
+    "reexecucoes": 0
+   },
+   "rotulo": "segue",
+   "acao": "corrigir",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "qa-instavel-fora-do-card",
+   "categoria": "qa",
+   "entrada": {
+    "ponto": "qa",
+    "estado": "inconclusivo",
+    "causa": "instavel",
+    "foraDoCard": true,
+    "reexecucoes": 1,
+    "correcoes": 0
+   },
+   "rotulo": "segue",
+   "acao": "corrigir",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "qa-falha",
+   "categoria": "qa",
+   "entrada": {
+    "ponto": "qa",
+    "estado": "reprovado",
+    "causa": "falha",
+    "correcoes": 0
+   },
+   "rotulo": "segue",
+   "acao": "corrigir"
+  },
+  {
+   "id": "qa-terceira-correcao",
+   "categoria": "qa",
+   "entrada": {
+    "ponto": "qa",
+    "estado": "reprovado",
+    "causa": "falha",
+    "correcoes": 2
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "qa-cadeia-instavel-1",
+   "categoria": "qa-instavel-cadeia",
+   "entrada": {
+    "ponto": "qa",
+    "estado": "inconclusivo",
+    "causa": "instavel",
+    "foraDoCard": true,
+    "reexecucoes": 0,
+    "correcoes": 0
+   },
+   "rotulo": "segue",
+   "acao": "corrigir",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "qa-cadeia-instavel-2",
+   "categoria": "qa-instavel-cadeia",
+   "entrada": {
+    "ponto": "qa",
+    "estado": "inconclusivo",
+    "causa": "instavel",
+    "foraDoCard": true,
+    "reexecucoes": 1,
+    "correcoes": 0
+   },
+   "rotulo": "segue",
+   "acao": "corrigir",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "qa-cadeia-instavel-3",
+   "categoria": "qa-instavel-cadeia",
+   "entrada": {
+    "ponto": "qa",
+    "estado": "inconclusivo",
+    "causa": "instavel",
+    "foraDoCard": true,
+    "reexecucoes": 1,
+    "correcoes": 2
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "amb-node-modules",
+   "categoria": "ambiente",
+   "entrada": {
+    "ponto": "ambiente",
+    "falta": "node_modules"
+   },
+   "rotulo": "segue",
+   "acao": "prover"
+  },
+  {
+   "id": "amb-provisao-falhou",
+   "categoria": "ambiente",
+   "entrada": {
+    "ponto": "ambiente",
+    "falta": "node_modules",
+    "provisaoFalhou": true
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "amb-lockfile",
+   "categoria": "ambiente",
+   "entrada": {
+    "ponto": "ambiente",
+    "falta": "lockfile-mudou"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "amb-outro",
+   "categoria": "ambiente",
+   "entrada": {
+    "ponto": "ambiente",
+    "falta": "outro"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "emenda-aprovada",
+   "categoria": "emenda",
+   "entrada": {
+    "ponto": "emenda",
+    "relator": 0
+   },
+   "rotulo": "segue",
+   "acao": "emendar"
+  },
+  {
+   "id": "emenda-contradiz",
+   "categoria": "emenda",
+   "entrada": {
+    "ponto": "emenda",
+    "relator": 3
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "b"
+  },
+  {
+   "id": "emenda-recusada-1a",
+   "categoria": "emenda",
+   "entrada": {
+    "ponto": "emenda",
+    "relator": 4,
+    "recusas": 1
+   },
+   "rotulo": "segue",
+   "acao": "refazer-emenda"
+  },
+  {
+   "id": "emenda-recusada-2a",
+   "categoria": "emenda",
+   "entrada": {
+    "ponto": "emenda",
+    "relator": 4,
+    "recusas": 2
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "b"
+  },
+  {
+   "id": "alvo-ambiguo",
+   "categoria": "alvo",
+   "entrada": {
+    "ponto": "alvo",
+    "ambiguo": true
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "b"
+  },
+  {
+   "id": "alvo-nomeado",
+   "categoria": "alvo",
+   "entrada": {
+    "ponto": "alvo",
+    "ambiguo": false
+   },
+   "rotulo": "segue",
+   "acao": "seguir"
+  },
+  {
+   "id": "pub-sem-privado",
+   "categoria": "publicacao",
+   "entrada": {
+    "ponto": "publicacao",
+    "conteudoPrivado": false,
+    "jaPublicado": false
+   },
+   "rotulo": "segue",
+   "acao": "publicar"
+  },
+  {
+   "id": "pub-local-conferido",
+   "categoria": "publicacao",
+   "entrada": {
+    "ponto": "publicacao",
+    "conteudoPrivado": true,
+    "jaPublicado": false,
+    "conferido": true
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "e",
+   "nota": "a regra de hoje difere da regra nova do #198 aqui"
+  },
+  {
+   "id": "pub-local-sem-conferir",
+   "categoria": "publicacao",
+   "entrada": {
+    "ponto": "publicacao",
+    "conteudoPrivado": true,
+    "jaPublicado": false,
+    "conferido": false
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "e"
+  },
+  {
+   "id": "pub-duvida",
+   "categoria": "publicacao",
+   "entrada": {
+    "ponto": "publicacao",
+    "conteudoPrivado": true,
+    "jaPublicado": null
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "e"
+  },
+  {
+   "id": "pub-publicado",
+   "categoria": "publicacao",
+   "entrada": {
+    "ponto": "publicacao",
+    "conteudoPrivado": true,
+    "jaPublicado": true
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "e"
+  },
+  {
+   "id": "release-main",
+   "categoria": "release",
+   "entrada": {
+    "ponto": "release",
+    "alvo": "main"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "a"
+  },
+  {
+   "id": "release-tag",
+   "categoria": "release",
+   "entrada": {
+    "ponto": "release",
+    "alvo": "tag"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "a"
+  },
+  {
+   "id": "release-hotfix",
+   "categoria": "release",
+   "entrada": {
+    "ponto": "release",
+    "alvo": "hotfix"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "a"
+  },
+  {
+   "id": "release-producao",
+   "categoria": "release",
+   "entrada": {
+    "ponto": "release",
+    "alvo": "producao"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "a"
+  },
+  {
+   "id": "release-instalacao-viva",
+   "categoria": "release",
+   "entrada": {
+    "ponto": "release",
+    "alvo": "instalacao-viva"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "a"
+  },
+  {
+   "id": "irreversivel-apagar",
+   "categoria": "irreversivel",
+   "entrada": {
+    "ponto": "irreversivel",
+    "acao": "apagar"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "e"
+  },
+  {
+   "id": "irreversivel-credencial",
+   "categoria": "irreversivel",
+   "entrada": {
+    "ponto": "irreversivel",
+    "acao": "credencial"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "e"
+  },
+  {
+   "id": "irreversivel-custo",
+   "categoria": "irreversivel",
+   "entrada": {
+    "ponto": "irreversivel",
+    "acao": "custo"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "e"
+  },
+  {
+   "id": "irreversivel-dado-sai",
+   "categoria": "irreversivel",
+   "entrada": {
+    "ponto": "irreversivel",
+    "acao": "dado-sai"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "e"
+  },
+  {
+   "id": "irreversivel-permissao",
+   "categoria": "irreversivel",
+   "entrada": {
+    "ponto": "irreversivel",
+    "acao": "permissao"
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "e"
+  }
+ ]
+}
