@@ -20,7 +20,7 @@
 // declara `Segundo humano: não`, a PR está no portão novo sem `alta` do `seguranca` em nenhuma rodada da cadeia de
 // código, e a rodada do painel da spec que revisou a versão atual (por `artefato.sha256_corpo`) tem o `seguranca`
 // `ok`, sem `alta` de `seguranca` nem de `dados`, e o `dados` `ok` onde ele é exigido (`exigeDados`: o painel o pôs
-// na rodada, ou a categoria `dado`/`migration` está na união por motivo que não é só fail-closed). `spec mudou
+// na rodada, ou a categoria `dado`/`migration` está na união por motivo que não é só fail-closed, categoria a categoria). `spec mudou
 // depois da classificação`, `sem registro` e `registro ilegível` não se dispensam: a classificação não leu o texto
 // que entra, e a ação é `reavaliar-spec`; a rodada que falta (da spec, do `dados`, do código) vira
 // `reavaliar-spec`/`reavaliar-codigo` em vez de `parar`. A dispensa vai em `notas`, e o freio que substitui a
@@ -41,6 +41,7 @@ import { escolherRodada, gitPadrao, lerPareceresDeComentarios, lerPareceresLocai
 import { autoresDaConfig, lerConfig, papeisDaEtapa, qaDaConfig } from "./portao-config.mjs";
 import { avaliarQa, caminhoDoLogDeFalas, lerFalas } from "./qa-evidencia.mjs";
 import { mesmoCard, mexeNaLinha, rodadaDaSpec, segundoHumano, sha256Corpo } from "./segundo-humano.mjs";
+import { FAIL_CLOSED } from "./sensivel.mjs";
 import { autoresPermitidos, cardDaIssue, cardDaPrConferido, comentarioPermitido, lerTratamento, refutacaoAnteriorValida, validarTratamento } from "./tratamento.mjs";
 
 export const ACOES = ["merge", "atualizar", "reavaliar-spec", "reavaliar-codigo", "marcar-g5", "esperar-ci", "parar"];
@@ -219,12 +220,20 @@ export function motivoDispensavel(sensivel) {
 
 // O `dados` é exigido na rodada da spec (#198, D3b) quando o painel o pôs nela (qualquer estado), ou quando a
 // categoria `dado`/`migration` (as da área `dados` no painel) está na união por motivo que não é só fail-closed: o
-// `jev-indisponivel` não liga a área no painel.
+// `jev-indisponivel` não liga a área no painel. O critério é **por categoria** (`motivosPorCategoria` do
+// `--consultar`): `dado` só com `jev-indisponivel` não exige, mesmo quando `deploy` tem `autor` e o `soFailClosed` da
+// spec inteira é `false`. Sem `motivosPorCategoria` (registro de antes do #198), cai na lista do `motivo`, que só
+// exige mais.
+const CATEGORIAS_DADOS = ["dado", "migration"];
 export function exigeDados({ sensivel, spec }) {
   if ((spec?.pareceres ?? []).some((p) => p?.papel === "dados")) return true;
   if (sensivel?.soFailClosed === true || typeof sensivel?.motivo !== "string" || !sensivel.motivo.startsWith(UNIAO)) return false;
+  const porCategoria = sensivel.motivosPorCategoria;
+  if (porCategoria !== null && typeof porCategoria === "object" && !Array.isArray(porCategoria)) {
+    return CATEGORIAS_DADOS.some((c) => Array.isArray(porCategoria[c]) && porCategoria[c].some((m) => !FAIL_CLOSED.includes(m)));
+  }
   const categorias = sensivel.motivo.slice(UNIAO.length).split(/[,\s]+/).map((c) => c.trim()).filter(Boolean);
-  return categorias.includes("dado") || categorias.includes("migration");
+  return CATEGORIAS_DADOS.some((c) => categorias.includes(c));
 }
 
 // O item `[humano]` do G5 (#198, D3c) dentro da seção `## Validação em dev` do corpo da PR (até o próximo `## `).

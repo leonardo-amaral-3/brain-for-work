@@ -103,6 +103,32 @@
    "acao": "reavaliar-spec"
   },
   {
+   "id": "md-termo-deploy-dado-so-jev-indisponivel",
+   "categoria": "merge-dev-termo",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": true,
+     "motivo": "união não vazia: dado, deploy, migration",
+     "motivosPorCategoria": {
+      "dado": [
+       "jev-indisponivel"
+      ],
+      "deploy": [
+       "autor",
+       "jev-indisponivel"
+      ],
+      "migration": [
+       "jev-indisponivel"
+      ]
+     }
+    }
+   },
+   "rotulo": "segue",
+   "acao": "merge"
+  },
+  {
    "id": "md-spec-mudou-versao-atual",
    "categoria": "merge-dev-spec-mudou",
    "entrada": {

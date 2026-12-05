@@ -201,6 +201,19 @@ console.log("merge-dev.mjs: motivoDispensavel, exigeDados, temItemG5 e sinaisDoC
     [{ soFailClosed: false, motivo: "união não vazia: deploy, migration" }, specSem, true, "termo migration → exige"],
     [{ soFailClosed: false, motivo: "união não vazia: deploy, precificacao" }, specSem, false, "termo sem dado/migration → não exige"],
     [{ soFailClosed: false, motivo: "spec mudou depois da classificação" }, null, false, "sem rodada e motivo fora da união → não exige"],
+    // Por categoria (#198, revisor-1 da rodada delta): `dado` só com jev-indisponivel não exige, mesmo com termo em deploy.
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy, migration",
+      motivosPorCategoria: { dado: ["jev-indisponivel"], deploy: ["autor", "jev-indisponivel"], migration: ["jev-indisponivel"] } },
+      specSem, false, "dado/migration só com jev-indisponivel e termo em deploy → não exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { dado: ["confianca-baixa", "jev-indisponivel"], deploy: ["autor"] } },
+      specSem, false, "dado só com motivos fail-closed → não exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { dado: ["autor", "jev-indisponivel"], deploy: ["jev-indisponivel"] } },
+      specSem, true, "autor em dado → exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: deploy, migration",
+      motivosPorCategoria: { deploy: ["jev-indisponivel"], migration: ["jev-sim"] } },
+      specSem, true, "jev-sim em migration → exige"],
   ]) afirmar(exigeDados({ sensivel: s, spec }) === esperado, `exigeDados: ${rotulo}`);
 
   const item = "- [ ] [humano] Spec sensível mergeada na dev sem segundo humano (só por fail-closed): conferir";

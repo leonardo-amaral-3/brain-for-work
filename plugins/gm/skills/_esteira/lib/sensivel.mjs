@@ -619,6 +619,9 @@ function consultar(argv) {
   const afetadas = doRegistro.filter((c) => registro.uniao[c].length > 0);
   if (afetadas.length > 0) {
     const saida = sensivel(`união não vazia: ${afetadas.join(", ")}`, montarLinha(registro.uniao, doRegistro));
+    // Os motivos de cada categoria afetada (#198): o `merge-dev` exige o `dados` por categoria, como o painel liga
+    // a área, e não pela lista de categorias do `motivo`, que junta motivos de categorias diferentes.
+    saida.motivosPorCategoria = Object.fromEntries(afetadas.map((c) => [c, [...registro.uniao[c]]]));
     if (afetadas.every((c) => registro.uniao[c].every((m) => FAIL_CLOSED.includes(m)))) {
       saida.soFailClosed = true;
       saida.jev = motivoDoJev(ultima);
