@@ -507,7 +507,11 @@ try {
     afirmar(saida?.pode === false && saida.acao === "parar" && saida.falhas.some((f) => f.includes("dispensa negada: alta do dados na spec")), "`alta` do dados na rodada da spec → parar");
     gravarRodadaSpec([parecerSpec("seguranca"), parecerSpec("produto")]);
     registrar({ ...soFail, deploy: ["jev-sim"] });
-    afirmar(pr177()?.acao === "reavaliar-spec", "`jev-sim` em deploy com dado na união → reavaliar-spec (falta o dados)");
+    // Por categoria (revisor-1 da rodada delta do #198): `dado` só com jev-indisponivel não exige o dados, que o
+    // painel também não põe; o `jev-sim` em deploy não arrasta o dado junto.
+    afirmar(pr177()?.acao === "merge", "`jev-sim` em deploy, dado só com jev-indisponivel → merge (o dados não é exigido)");
+    registrar({ ...soFail, dado: ["jev-sim"] });
+    afirmar(pr177()?.acao === "reavaliar-spec", "`jev-sim` em dado → reavaliar-spec (falta o dados)");
     registrar({ ...soFail, deploy: ["confianca-baixa"] });
     afirmar(pr177()?.pode === true, "`confianca-baixa` conta como fail-closed");
     registrar(soFail);
