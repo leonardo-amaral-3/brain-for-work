@@ -1404,10 +1404,13 @@ console.log("#175: Specs fora do checkout — o especificar escreve lá e o cond
   const msgs = git(mu.checkout, "log", "origin/feat/5-solo", "--format=%s");
   afirmar(!arqs.some((f) => f.startsWith("planning/")) && !/docs\(planning\)/.test(msgs), `--spec fora do checkout não é copiado nem commitado na branch (${arqs.join(", ")})`);
 }
-{
-  // Specs fora do checkout e uma frente retomada com a cópia em <estado>/spec (de antes da linha `Specs`):
-  // a cópia é de fora, e não vai para a branch.
-  const w = temp("specs-fora-copia");
+// #201: Specs fora do checkout e uma frente retomada com a cópia em <estado>/spec (de uma rodada anterior à linha
+// `Specs`; o `--spec` planta o `est.spec` que o estacaoSpec teria gravado). O planejar escreve as tasks na raiz
+// declarada, como o passo de verdade: a frente tem de ler spec e tasks de lá, e nunca commitar nada na branch.
+for (const naRaiz of [false, true]) {
+  const titulo = naRaiz ? "com a pasta já na raiz declarada" : "sem a pasta na raiz declarada";
+  console.log(`#201: retomada com a cópia em <estado>/spec e Specs fora, ${titulo}`);
+  const w = temp(`specs-fora-copia-${naRaiz ? "raiz" : "so-copia"}`);
   const raiz = join(w, "privado", "planning");
   const mu = mundo({
     issues: { "6": {} },
@@ -1418,13 +1421,19 @@ console.log("#175: Specs fora do checkout — o especificar escreve lá e o cond
   git(mu.checkout, "push", "-q", "origin", "dev:refs/heads/feat/6-novo");
   const copia = join(mu.estadoDir(6), "spec", "6-novo");
   mkdirSync(copia, { recursive: true });
-  // O planejar falso escreve as tasks ao lado da spec da frente (a cópia), como o passo de verdade faz.
-  escreverJson(join(mu.falso, "claude.json"), { ...lerJson(join(mu.falso, "claude.json")), planning: join(mu.estadoDir(6), "spec") });
-  writeFileSync(join(copia, "spec.md"), "# spec\n\n## Execution\n- Feature branch: `feat/6-novo`\n");
+  writeFileSync(join(copia, "spec.md"), "# spec (cópia)\n\n## Execution\n- Feature branch: `feat/6-novo`\n");
+  if (naRaiz) {
+    mkdirSync(join(raiz, "6-novo"), { recursive: true });
+    writeFileSync(join(raiz, "6-novo", "spec.md"), "# spec (raiz)\n\n## Execution\n- Feature branch: `feat/6-novo`\n");
+  }
   iniciarFrente(mu, 6, ["--spec", join(copia, "spec.md")]);
   const est = await esperarCondutor(mu, 6);
   const u = unidade(est, 6);
-  afirmar(u.resultado === "concluida", `cópia em <estado>/spec com Specs fora: a unidade chega a concluida (${u.motivo || "concluida"})`);
+  afirmar(u.resultado === "concluida", `cópia em <estado>/spec com Specs fora (${titulo}): a unidade chega a concluida (${u.motivo || "concluida"})`);
+  afirmar(est.spec === join(raiz, "6-novo", "spec.md"), `a spec da frente passa a ser a da raiz declarada, e não a cópia (${est.spec})`);
+  const naRaizTexto = readFileSync(join(raiz, "6-novo", "spec.md"), "utf8");
+  afirmar(naRaiz ? naRaizTexto.startsWith("# spec (raiz)") : naRaizTexto.startsWith("# spec (cópia)"), naRaiz ? "a spec que já estava na raiz não é sobrescrita pela cópia" : "sem pasta na raiz, a cópia é levada para lá");
+  afirmar(readFileSync(join(raiz, "6-novo", "tasks", "1-a.md"), "utf8").startsWith("✅"), "a task ✅ fica na raiz declarada, onde o planejar a escreveu");
   const arqs = arquivosDaBranch(mu, "feat/6-novo");
   // A branch local também: o commit indevido nasce na worktree antes de qualquer push.
   const local = git(mu.checkout, "log", "feat/6-novo", "--name-only", "--format=%s");

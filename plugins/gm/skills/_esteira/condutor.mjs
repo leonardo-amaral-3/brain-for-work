@@ -642,7 +642,10 @@ class Condutor {
   localizarSpec(n) {
     const { checkout, workspace, base } = this.est;
     const dePasta = (caminho) => ({ caminho, pasta: basename(dirname(caminho)) });
-    if (this.est.spec && existsSync(this.est.spec)) return { ...dePasta(this.est.spec), planejamento: this.planejamentoDe(this.est.spec) };
+    if (this.est.spec && existsSync(this.est.spec)) {
+      const caminho = this.specNaRaizDeclarada(n, this.est.spec) ?? this.est.spec;
+      return { ...dePasta(caminho), planejamento: this.planejamentoDe(caminho) };
+    }
 
     const lugar = (this.lugar = this.lerLugarDasSpecs());
     if (lugar.rel === null) {
@@ -662,6 +665,24 @@ class Condutor {
     const emWs = achar(join(workspace, "planning"), n);
     if (emWs) return { ...dePasta(emWs), planejamento: "workspace" };
     return null;
+  }
+  // #201: a cópia que o estacaoSpec deixou em <dir>/spec numa rodada anterior à linha `Specs` não vale mais quando a
+  // raiz declarada fica fora do checkout: é lá que o passo planejar escreve as tasks, e o pastaTasks as procura ao
+  // lado da spec. A frente passa a ler a spec da raiz: a pasta de mesmo nome (ou outra `<n>-*` que já esteja lá) e,
+  // sem nenhuma, a cópia é levada para lá (sem sobrescrever nada). Qualquer outro caminho volta `null` e fica como está.
+  specNaRaizDeclarada(n, caminho) {
+    if (!resolve(caminho).startsWith(resolve(join(this.dir, "spec")) + sep)) return null;
+    this.lugar ??= this.lerLugarDasSpecs();
+    if (this.lugar.rel !== null) return null;
+    const pasta = basename(dirname(caminho));
+    const mesma = join(this.lugar.raiz, pasta, "spec.md");
+    if (existsSync(mesma)) return mesma;
+    const outra = achar(this.lugar.raiz, n);
+    if (outra) return outra;
+    const destino = join(this.lugar.raiz, pasta);
+    cpSync(dirname(caminho), destino, { recursive: true, force: false, errorOnExist: false });
+    log(`spec da frente levada de ${dirname(caminho)} para a raiz declarada (${destino})`);
+    return mesma;
   }
   // `{ declarada, raiz, rel }`: `rel` é o prefixo (posix) da raiz dentro do checkout, `null` quando ela fica fora.
   // O CLAUDE.md do repo é o de origin/<base>, e não o do checkout principal (que pode estar noutra branch).
