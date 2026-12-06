@@ -267,7 +267,7 @@ console.log("merge-dev.mjs: motivoDispensavel, exigeDados, temItemG5 e sinaisDoC
 }
 
 // #177, critérios 3, 4 e 7: herança de head, cadeia de rodadas delta e o formato de `rodadas/`.
-const { escolherRodada, gitPadrao, herdaRevisao } = await import(pathToFileURL(doPlugin("pareceres.mjs")).href);
+const { MOTIVOS_DE_RODADA, ehMotivoDeRodada, escolherRodada, gitPadrao, herdaRevisao } = await import(pathToFileURL(doPlugin("pareceres.mjs")).href);
 const { avaliarQa } = await import(pathToFileURL(doPlugin("qa-evidencia.mjs")).href);
 const { caminhoDaRodada, lerRodadaArquivada, pastaDeRodadas, rodadaDoArquivo } = await import(pathToFileURL(doPlugin("tratamento.mjs")).href);
 
@@ -407,6 +407,43 @@ console.log("pareceres.mjs: escolherRodada com cadeia de rodadas delta");
   afirmar(!r.ok && /mais de 10 elos/.test(r.motivos.join()), "cadeia com mais de 10 elos: recusa");
   r = escolher(rodadaDe(INT, HEAD), { base: null });
   afirmar(r.ok && r.cadeia.map((e) => e.rodada).join() === INT, "rodada inteira, sem base: como hoje, cadeia só com ela");
+}
+
+console.log("pareceres.mjs: ehMotivoDeRodada, a lista fechada dos motivos de falta de rodada (#200)");
+{
+  const [X, HEAD] = ["1111111aaaaaaa", "3333333ccccccc"];
+  const papeis = ["revisor", "arquiteto"];
+  const p = (rodada, papel, head, extra = {}) => ({
+    rodada, id_parecer: `${rodada}/${papel}`, papel, etapa: rodada.startsWith("codigo-delta") ? "codigo-delta" : "codigo",
+    head_revisado: head, estado: "ok", achados: [], divergencias: [], ...extra,
+  });
+  const rodadaDe = (rodada, head, base_sha) => papeis.map((papel) => p(rodada, papel, head, base_sha ? { range: { base: "x", head: "HEAD", base_sha } } : {}));
+  const INT = "codigo-aaaaaaaaaaaa-20261205T100000";
+  const D1 = "codigo-delta-bbbbbbbbbbbb-20261205T110000";
+  const escolher = (pareceres, extra = {}) => escolherRodada({ pareceres, papeis, head: HEAD, ehAncestral: () => true, diffVazio: () => false, base: "origin/dev", ...extra });
+  const longa = [...rodadaDe(INT, "0000000000a000")];
+  for (let i = 0; i < 10; i++) {
+    const de = `0000000000a${String(i).padStart(3, "0")}`;
+    const ate = i === 9 ? HEAD : `0000000000a${String(i + 1).padStart(3, "0")}`;
+    longa.push(...rodadaDe(`codigo-delta-${String(i).padStart(12, "0")}-20261205T13${String(i).padStart(2, "0")}00`, ate, de));
+  }
+  // Um cenário por motivo, na ordem de MOTIVOS_DE_RODADA: o motivo vem de escolherRodada, nunca escrito à mão.
+  const cenarios = [
+    ["nenhum parecer", escolher([])],
+    ["parecer só de outro head, não ancestral nem de diff vazio", escolher(rodadaDe(INT, X), { ehAncestral: () => false })],
+    ["papel faltando", escolher([p(INT, "revisor", HEAD)])],
+    ["papel falhou", escolher([p(INT, "revisor", HEAD), p(INT, "arquiteto", HEAD, { estado: "falhou" })])],
+    ["delta sem base", escolher([...rodadaDe(INT, X), ...rodadaDe(D1, HEAD, X)], { base: null })],
+    ["delta sem cadeia", escolher(rodadaDe(D1, HEAD, X))],
+    ["cadeia de delta com mais de 10 elos", escolher(longa)],
+  ];
+  afirmar(MOTIVOS_DE_RODADA.length === 7 && cenarios.length === 7, "sete motivos na lista, sete cenários");
+  cenarios.forEach(([nome, r], i) => {
+    afirmar(!r.ok && r.motivos.length === 1 && ehMotivoDeRodada(r.motivos[0]) && MOTIVOS_DE_RODADA[i].test(r.motivos[0]), `${nome}: "${r.motivos[0]}" está na lista (motivo ${i + 1})`);
+  });
+  for (const m of ["motivo inventado", "achado sem tratamento válido: x", "nenhum parecer da etapa spec-feature", "pareceres: nenhum parecer da etapa codigo", null, undefined, 7]) {
+    afirmar(ehMotivoDeRodada(m) === false, `fora da lista: ${JSON.stringify(m) ?? String(m)}`);
+  }
 }
 
 console.log("tratamento.mjs: o formato de rodadas/ (ida e volta)");
