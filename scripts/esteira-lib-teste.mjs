@@ -165,8 +165,105 @@ console.log("segundo-humano.mjs: a linha vem só do CLAUDE.md do repo em origin/
   afirmar(!r.ok && r.motivo === `alta do seguranca na spec (${R1}/seguranca-1)`, "alta do seguranca → recusa, com o id");
   r = rodadaDaSpec({ pareceres: [pa(R1, "produto")], card: 5, repo: "o/r", shaCorpo: "c" });
   afirmar(!r.ok, "rodada sem o seguranca → recusa");
-  r = rodadaDaSpec({ pareceres: [pa(R1, "seguranca"), pa(R1, "produto", { achados: [{ id: "p", severidade: "alta" }] })], card: 5, repo: "o/r", shaCorpo: "c" });
-  afirmar(r.ok, "alta de outro papel não decide a dispensa (o tratamento da spec é do passo especificar)");
+  r = rodadaDaSpec({ pareceres: [pa(R1, "seguranca"), pa(R1, "arquiteto", { achados: [{ id: "p", severidade: "alta" }] })], card: 5, repo: "o/r", shaCorpo: "c" });
+  afirmar(r.ok && r.altaPapel === null && r.dados === null, "alta de outro papel (arquiteto) não decide a dispensa (o tratamento da spec é do passo especificar)");
+  // #198: o `alta` do `dados` na rodada da spec também nega, e o retorno diz o estado do `dados`.
+  r = rodadaDaSpec({ pareceres: [pa(R1, "seguranca"), pa(R1, "dados", { achados: [{ id: `${R1}/dados-1`, severidade: "alta" }] })], card: 5, repo: "o/r", shaCorpo: "c" });
+  afirmar(!r.ok && r.alta === `${R1}/dados-1` && r.altaPapel === "dados" && r.motivo === `alta do dados na spec (${R1}/dados-1)`, "alta do dados na spec → recusa, com o papel e o id");
+  r = rodadaDaSpec({ pareceres: [pa(R1, "seguranca", { achados: [{ id: `${R1}/seguranca-1`, severidade: "alta" }] }), pa(R1, "dados", { achados: [{ id: `${R1}/dados-1`, severidade: "alta" }] })], card: 5, repo: "o/r", shaCorpo: "c" });
+  afirmar(r.altaPapel === "seguranca" && r.alta === `${R1}/seguranca-1`, "alta dos dois papéis → o seguranca primeiro");
+  r = rodadaDaSpec({ pareceres: [pa(R1, "seguranca"), pa(R1, "dados")], card: 5, repo: "o/r", shaCorpo: "c" });
+  afirmar(r.ok && r.dados === "ok", "dados ok na rodada → dados: ok");
+  r = rodadaDaSpec({ pareceres: [pa(R1, "seguranca"), pa(R1, "dados", { estado: "falhou" })], card: 5, repo: "o/r", shaCorpo: "c" });
+  afirmar(r.ok && r.dados === "falhou", "dados sem ok na rodada → dados: falhou (o seguranca ok continua valendo)");
+  r = rodadaDaSpec({ pareceres: [], card: 5, repo: "o/r", shaCorpo: "c" });
+  afirmar(!r.ok && r.altaPapel === null && r.dados === null, "sem rodada → altaPapel e dados nulos");
+}
+
+console.log("merge-dev.mjs: motivoDispensavel, exigeDados, temItemG5 e sinaisDoCodigo (#198)");
+{
+  const { altaDeSegurancaDoCard, exigeDados, motivoDispensavel, sinaisDoCodigo, temItemG5 } = await import(pathToFileURL(doPlugin("merge-dev.mjs")).href);
+  for (const [s, esperado, rotulo] of [
+    [{ soFailClosed: true, motivo: "união não vazia: dado" }, true, "fail-closed"],
+    [{ soFailClosed: false, motivo: "união não vazia: deploy" }, true, "termo (união não vazia)"],
+    [{ soFailClosed: false, motivo: "spec mudou depois da classificação" }, false, "spec mudou"],
+    [{ soFailClosed: false, motivo: "sem registro" }, false, "sem registro"],
+    [{ soFailClosed: false, motivo: "registro ilegível" }, false, "registro ilegível"],
+    [{ motivo: "outra coisa" }, false, "qualquer outro texto"],
+    // Emenda 2026-12-05-3: `soFailClosed: true` sozinho não dispensa; o motivo tem de ser `união não vazia`.
+    [{ soFailClosed: true, motivo: "spec mudou depois da classificação" }, false, "soFailClosed com spec mudou"],
+  ]) afirmar(motivoDispensavel(s) === esperado, `motivoDispensavel: ${rotulo} → ${esperado}`);
+
+  const specSem = { pareceres: [{ papel: "seguranca" }] };
+  const specCom = { pareceres: [{ papel: "seguranca" }, { papel: "dados", estado: "falhou" }] };
+  for (const [s, spec, esperado, rotulo] of [
+    [{ soFailClosed: true, motivo: "união não vazia: dado, deploy, migration" }, specSem, false, "fail-closed puro com dado → não exige"],
+    [{ soFailClosed: true, motivo: "união não vazia: deploy" }, specCom, true, "o painel pôs o dados na rodada (qualquer estado) → exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado" }, specSem, true, "termo dado → exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: deploy, migration" }, specSem, true, "termo migration → exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: deploy, precificacao" }, specSem, false, "termo sem dado/migration → não exige"],
+    [{ soFailClosed: false, motivo: "spec mudou depois da classificação" }, null, false, "sem rodada e motivo fora da união → não exige"],
+    // Por categoria (#198, revisor-1 da rodada delta): `dado` só com jev-indisponivel não exige, mesmo com termo em deploy.
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy, migration",
+      motivosPorCategoria: { dado: ["jev-indisponivel"], deploy: ["autor", "jev-indisponivel"], migration: ["jev-indisponivel"] } },
+      specSem, false, "dado/migration só com jev-indisponivel e termo em deploy → não exige"],
+    // Emenda 2026-12-05-3: o critério é o do painel (`MOTIVOS_QUE_LIGAM`): `confianca-baixa` liga a área.
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { dado: ["confianca-baixa", "jev-indisponivel"], deploy: ["autor"] } },
+      specSem, true, "dado com confianca-baixa (e termo em deploy) → exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { dado: ["confianca-baixa"], deploy: ["autor"] } },
+      specSem, true, "dado só com confianca-baixa → exige"],
+    [{ soFailClosed: true, motivo: "união não vazia: dado",
+      motivosPorCategoria: { dado: ["confianca-baixa"] } },
+      specSem, true, "dado só com confianca-baixa e soFailClosed → exige (sem atalho com o objeto)"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { dado: ["jev-indisponivel"], deploy: ["autor"] } },
+      specSem, false, "dado só com jev-indisponivel e autor em deploy → não exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { deploy: ["autor"] } },
+      specSem, true, "motivo cita dado e o objeto não tem a chave → exige (fail-closed)"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado",
+      motivosPorCategoria: { dado: "autor" } },
+      specSem, true, "categoria citada fora de lista → exige (fail-closed)"],
+    // seguranca-1 da rodada delta 235219: o objeto liga `dado` e o motivo não o cita → a união das fontes exige.
+    [{ soFailClosed: false, motivo: "união não vazia: deploy",
+      motivosPorCategoria: { dado: ["autor"], deploy: ["autor"] } },
+      specSem, true, "objeto liga dado que o motivo não cita → exige (união das fontes)"],
+    [{ soFailClosed: false, motivo: "união não vazia: deploy",
+      motivosPorCategoria: { dado: ["jev-indisponivel"], deploy: ["autor"] } },
+      specSem, false, "objeto traz dado só com jev-indisponivel, fora do motivo → não exige"],
+    [{ soFailClosed: true, motivo: "união não vazia: dado, migration" }, specSem, false, "sem o objeto: soFailClosed → não exige (registro antigo)"],
+    [{ soFailClosed: false, motivo: "união não vazia: migration" }, specSem, true, "sem o objeto: lista cita migration → exige (registro antigo)"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { dado: ["autor", "jev-indisponivel"], deploy: ["jev-indisponivel"] } },
+      specSem, true, "autor em dado → exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: deploy, migration",
+      motivosPorCategoria: { deploy: ["jev-indisponivel"], migration: ["jev-sim"] } },
+      specSem, true, "jev-sim em migration → exige"],
+  ]) afirmar(exigeDados({ sensivel: s, spec }) === esperado, `exigeDados: ${rotulo}`);
+
+  const item = "- [ ] [humano] Spec sensível mergeada na dev sem segundo humano (só por fail-closed): conferir";
+  afirmar(temItemG5(`x\n## Validação em dev\n- [ ] outro\n${item}\n## Contexto para revisão\n`), "temItemG5: item na seção → true");
+  afirmar(temItemG5(`## Validação em dev\r\n- [x] [humano] Spec sensível mergeada na dev sem segundo humano (deploy): ok\r\n`), "temItemG5: marcado e com CRLF → true");
+  afirmar(!temItemG5(`## Validação em dev\n- [ ] outro\n## Contexto para revisão\n${item}\n`), "temItemG5: item fora da seção → false");
+  afirmar(!temItemG5(`## Validação em dev\n- [ ] [humano] Spec sensível mergeada na dev sem segundo humanoX\n`), "temItemG5: texto que só começa igual → false");
+  afirmar(!temItemG5(undefined) && !temItemG5(""), "temItemG5: sem corpo → false");
+
+  // `sinaisDoCodigo` é o cálculo que estava em `avaliarPortaoNovo`, movido sem mudança: mesmo resultado.
+  const antes = ({ elos, pareceres, locais, card }) => ({
+    altaDeSegurancaNoCodigo: altaDeSegurancaDoCard({ elos, pareceres, card, locais }),
+    eloSemSeguranca: elos.map((e) => e.rodada).find((r) => !pareceres.some((p) => p.rodada === r && p.papel === "seguranca" && p.estado === "ok")) ?? null,
+  });
+  const pc = (rodada, papel, estado = "ok", achados = []) => ({ rodada, papel, estado, etapa: "codigo", achados });
+  const alta = { id: "c1/seguranca-1", severidade: "alta" };
+  for (const [rotulo, args] of [
+    ["sem elos", { elos: [], pareceres: [], locais: [], card: null }],
+    ["elo limpo", { elos: [{ rodada: "c1" }], pareceres: [pc("c1", "seguranca")], locais: [], card: null }],
+    ["elo sem seguranca ok", { elos: [{ rodada: "c1" }, { rodada: "c2" }], pareceres: [pc("c1", "seguranca"), pc("c2", "seguranca", "falhou")], locais: [], card: null }],
+    ["alta publicado", { elos: [{ rodada: "c1" }], pareceres: [pc("c1", "seguranca", "ok", [alta])], locais: [], card: null }],
+    ["alta local do card", { elos: [{ rodada: "c1" }], pareceres: [pc("c1", "seguranca")], locais: [{ ...pc("c0", "seguranca", "ok", [alta]), card: "o/r#5" }], card: { numero: 5, repo: "o/r" } }],
+  ]) afirmar(JSON.stringify(sinaisDoCodigo(args)) === JSON.stringify(antes(args)), `sinaisDoCodigo = o cálculo de antes: ${rotulo}`);
 }
 
 // #177, critérios 3, 4 e 7: herança de head, cadeia de rodadas delta e o formato de `rodadas/`.

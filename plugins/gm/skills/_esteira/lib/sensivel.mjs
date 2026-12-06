@@ -35,6 +35,12 @@ export const LIMIAR = 0.9; // confiança mínima de um "não" do Jev; cofre #139
 export const ORCAMENTO_MS = 20000; // teto de carregar o cliente + as perguntas (uma por categoria)
 // Ordem fixa: é a ordem em que os motivos aparecem na saída e na linha.
 export const MOTIVOS = ["autor", "jev-sim", "confianca-baixa", "jev-indisponivel"];
+// As categorias sensíveis do preset `gm-github` (que todo pack herda) ligadas a cada área do painel: o registro de
+// sensibilidade que as aponta liga o papel mesmo contra um "não" do autor. UX não tem categoria. Moram aqui (#198,
+// Emenda 2026-12-05-3) para o painel e o `merge-dev` decidirem pela mesma regra, das mesmas constantes.
+export const CATEGORIAS_DA_AREA = { dados: ["dado", "migration"], ux: [], operacao: ["deploy"] };
+// `jev-indisponivel` não liga: sem opt-in do Jev toda categoria o carrega e os papéis rodariam sempre.
+export const MOTIVOS_QUE_LIGAM = MOTIVOS.filter((m) => m !== "jev-indisponivel");
 export const ROTULOS = {
   "autor": "autor",
   "jev-sim": "Jev sim",
@@ -619,6 +625,9 @@ function consultar(argv) {
   const afetadas = doRegistro.filter((c) => registro.uniao[c].length > 0);
   if (afetadas.length > 0) {
     const saida = sensivel(`união não vazia: ${afetadas.join(", ")}`, montarLinha(registro.uniao, doRegistro));
+    // Os motivos de cada categoria afetada (#198): o `merge-dev` exige o `dados` por categoria, como o painel liga
+    // a área, e não pela lista de categorias do `motivo`, que junta motivos de categorias diferentes.
+    saida.motivosPorCategoria = Object.fromEntries(afetadas.map((c) => [c, [...registro.uniao[c]]]));
     if (afetadas.every((c) => registro.uniao[c].every((m) => FAIL_CLOSED.includes(m)))) {
       saida.soFailClosed = true;
       saida.jev = motivoDoJev(ultima);

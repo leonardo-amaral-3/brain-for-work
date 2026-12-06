@@ -685,6 +685,8 @@ console.log("CLI --consultar: só lê o registro, sem Jev e sem escrever (R3.1, 
     afirmar(s?.sensivel === true && s.motivo === "união não vazia: dado, migration", "união não vazia → true, motivo lista as categorias");
     afirmar(s?.linha === "Spec sensível: sim — autor (dado); Jev indisponível (migration)", "a linha de união é a de montarLinha");
     afirmar(s?.soFailClosed === false && !("jev" in s), "`autor` na união → soFailClosed false (#177)");
+    afirmar(JSON.stringify(s?.motivosPorCategoria) === JSON.stringify({ dado: ["autor"], migration: ["jev-indisponivel"] }),
+      "união não vazia → motivosPorCategoria só com as categorias afetadas e os motivos de cada uma (#198)");
 
     // soFailClosed (#177): true só na união não vazia com todo motivo em jev-indisponivel/confianca-baixa.
     const jevFora = { estado: "indisponivel", motivo: "desligado" };
@@ -698,7 +700,8 @@ console.log("CLI --consultar: só lê o registro, sem Jev e sem escrever (R3.1, 
     writeFileSync(registroPath, registroCom([{ sha256: sha }], { ...vazia, dado: ["jev-indisponivel"], deploy: ["jev-sim"] }));
     afirmar(linhaJson(consultar())?.soFailClosed === false, "`jev-sim` numa categoria → soFailClosed false");
     writeFileSync(registroPath, registroCom([{ sha256: "0".repeat(64) }], { ...vazia, dado: ["jev-indisponivel"] }));
-    afirmar(linhaJson(consultar())?.soFailClosed === false, "spec mudou depois da classificação → soFailClosed false");
+    s = linhaJson(consultar());
+    afirmar(s?.soFailClosed === false && !("motivosPorCategoria" in s), "spec mudou depois da classificação → soFailClosed false, sem motivosPorCategoria");
     writeFileSync(registroPath, "{ nao e json");
     afirmar(linhaJson(consultar())?.soFailClosed === false, "registro ilegível → soFailClosed false");
     writeFileSync(registroPath, limpo);

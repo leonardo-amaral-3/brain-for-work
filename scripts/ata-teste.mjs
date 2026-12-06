@@ -193,6 +193,21 @@ try {
     afirmar(!corpo.includes("TITULO-SECRETO-DO-ACHADO"), "o título do achado não vai para a ata");
     afirmar(corpo.includes("**Como fechou:** consenso") && corpo.includes(`**Refs:** rodada \`${RODADA}\``), "como fechou e refs da rodada");
   }
+  // ------------------------------------------------------------------------------------------------
+  titulo("CA6 · a rodada delta do painel de código entra na ata");
+  {
+    const m = mundo();
+    const rodada = "codigo-delta-0123456789ab-20261205T120000";
+    const tema = "Código · rodada delta";
+    const r = m.ata("--relato", m.arquivo("r.json", relato({ tema, rodada, decisoes: [consenso(1, "arquiteto-1", "arquiteto", "baixa")], extra: { etapa: "codigo-delta" } })));
+    afirmar(r.codigo === 0, `relato de etapa codigo-delta entra por --relato (${r.codigo} ${r.stderr.trim()})`);
+    const i = m.ata("--item", m.arquivo("i.json", itemSessao("codigo-delta/recorte", { etapa: "codigo-delta" })));
+    afirmar(i.codigo === 0, `item de etapa codigo-delta entra por --item (${i.codigo} ${i.stderr.trim()})`);
+    const corpo = atasDe(m.comentarios())[0]?.body ?? "";
+    const itens = lerItens(corpo);
+    afirmar(itens.length === 2 && itens[0].id === `${rodada}/artefato` && itens[1].id === "codigo-delta/recorte", "os dois itens estão na ata");
+    afirmar(itens[0]?.bloco.includes(`— codigo-delta · `), "o item do relato traz a etapa codigo-delta");
+  }
   {
     const muitos = Array.from({ length: 23 }, (_, k) => consenso(k + 1, `arquiteto-${k + 1}`, "arquiteto", "baixa"));
     const [art] = itensDoRelato(relato({ decisoes: muitos }));
