@@ -2117,6 +2117,26 @@ console.log("achado vira frente (#161): flags, estado com cadeia e achados, fren
   afirmar(u.resultado === "parada" && u.caso === "c" && /merge-dev\.mjs recusou/.test(u.motivo), `merge-dev recusa: a unidade para com caso=c e o motivo da sessão (${u.caso}: ${u.motivo})`);
   afirmar(mu.sessoes().filter((x) => x.estacao === "ship-merge").length >= 1, "a recusa veio do entregar --merge, e não do condutor");
 }
+{
+  // #198: a sessão do entregar que mergeou spec sensível pela dispensa anuncia `Dispensa sensível: <nota>` antes da
+  // linha de despacho, e o condutor a deixa no frente.log (cortada em 300 caracteres), sem parar por isso. A linha
+  // do qa (que não é estação do entregar) não vai ao log.
+  const nota = `Dispensa sensível: sensivel: só por fail-closed (jev-indisponivel); freio: item [humano] na Validação em dev ${"x".repeat(400)}`;
+  const mu = mundoSolo({
+    prs: [{ number: 101, state: "OPEN" }],
+    claude: { comportamento: {
+      "qa:5": { acao: "proximo", linha: "Dispensa sensível: do qa, não loga\nFIM: qa ok" },
+      "ship-merge:5": { acao: "proximo", linha: `${nota}\nPARADA caso=c: fim do teste depois da dispensa` },
+    } },
+  });
+  escreverJson(join(mu.falso, "checks", "101.json"), [{ bucket: "pass" }]);
+  mu.iniciar();
+  const u = unidade(await esperarCondutor(mu, 5), 5);
+  const flog = readFileSync(join(mu.estadoDir(5), "frente.log"), "utf8");
+  const linhas = flog.split("\n").filter((l) => l.includes("Dispensa sensível:"));
+  afirmar(u.caso === "c" && /fim do teste depois da dispensa/.test(u.motivo || ""), `a linha de despacho segue valendo depois da dispensa (${u.caso}: ${u.motivo})`);
+  afirmar(linhas.length === 1 && linhas[0].endsWith(`#5 ${nota.slice(0, 300)}`), `o frente.log tem a linha Dispensa sensível: da sessão do entregar, cortada em 300 (${JSON.stringify(linhas)})`);
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Achado vira frente (#161): a varredura dos anúncios, a decisão de R3, o despacho e os comentários.

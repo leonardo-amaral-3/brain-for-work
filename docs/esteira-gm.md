@@ -124,19 +124,37 @@ re-especificação que responde a uma `PARADA caso=b`, a âncora anda **antes** 
 do humano (`--resposta-humana`); sem isso, toda rodada do Relator compararia os critérios novos com a
 âncora velha e pararia de novo. Card de fase de um épico usa a âncora do pai, dono do `gm:spec`.
 
-**Sensível só pelo fail-closed.** Quando o autor disse "não" nas quatro categorias e a spec só ficou
-sensível porque o Jev não rodou ou não teve certeza (motivos `jev-indisponivel` e `confianca-baixa`), o
-`sensivel.mjs --consultar` diz `soFailClosed: true`. Num repo cujo `CLAUDE.md` em `origin/<base>`
-declara `- **Segundo humano**: não`, essa spec não segura o merge na `dev`: o `merge-dev.mjs` dispensa
-a condição `sensivel` quando o portão é o novo (com `gm:parecer`) e o `seguranca` não deixou achado
-`alta` em rodada nenhuma do código nem na rodada do painel da spec que revisou a versão atual (casada
-pelo `sha256_corpo`, a spec sem a seção `## Pareceres do painel`). A dispensa vai em `notas`, com a
-fonte (rótulo, nunca caminho), a rodada usada e o motivo do Jev, e a sessão a copia no comentário do
-merge e no `lembrar`. A linha `Segundo humano` só é lida da base, nunca da árvore da PR nem do
-`CLAUDE.md` do workspace (que a própria sessão edita); sem a linha, vale `sim`. Toda PR que muda essa
-linha em qualquer `CLAUDE.md` para (condição `segundo-humano`). `autor` ou `jev-sim`, `alta` do
-`seguranca` ou a regra antiga: para como antes. A dispensa vale só para a `dev`; a `main` e a
-instalação viva continuam do mantenedor.
+**Spec sensível sem segundo humano.** Num repo cujo `CLAUDE.md` em `origin/<base>` declara
+`- **Segundo humano**: não`, a spec sensível não segura o merge na `dev` quando o motivo está numa
+lista explícita: o **fail-closed** (o autor disse "não" nas quatro categorias e o Jev não rodou ou não
+teve certeza, motivos `jev-indisponivel` e `confianca-baixa`; o `sensivel.mjs --consultar` diz
+`soFailClosed: true`) e o **termo** (o autor ou o Jev disse "sim" numa categoria); os dois só com o
+motivo `união não vazia: …`, e `soFailClosed: true` com outro motivo não dispensa. O `merge-dev.mjs` dispensa a condição `sensivel` quando o portão é o novo (com
+`gm:parecer`), o `seguranca` não deixou `alta` em rodada nenhuma do código, nem o `seguranca` nem o
+`dados` deixaram `alta` na rodada do painel da spec que revisou a versão atual (casada pelo
+`sha256_corpo`, a spec sem a seção `## Pareceres do painel`), e, onde o `dados` é exigido, ele passou
+`ok` nessa rodada. O `dados` é exigido quando o painel o pôs na rodada, ou categoria a categoria (`dado`,
+`migration`), pelos mesmos motivos que ligam a área no painel: `autor`, `jev-sim` e `confianca-baixa`
+ligam; `jev-indisponivel` sozinho não liga. Uma categoria que o motivo cita sem os motivos dela no
+`--consultar` exige (fail-closed); um registro de antes do #198, sem eles, cai na lista do motivo. Os outros
+motivos (`spec mudou depois da classificação`, `sem registro`, `registro ilegível`) não são
+dispensados como estão.
+
+O que falta para a dispensa vira trabalho da equipe, e não parada: sem rodada da spec na versão atual,
+sem o `dados` onde ele é exigido, ou com motivo que pede reclassificação, a ação é `reavaliar-spec` (a
+sessão reclassifica e roda o painel da spec, com o Relator); sem rodada de código que cubra o head com
+o `seguranca` `ok`, `reavaliar-codigo` (uma rodada inteira do painel `codigo`). Cada um roda **uma**
+vez por passada; o segundo para com `caso=c`. Com a dispensa, o freio passa ao trem: o corpo da PR
+precisa trazer no `## Validação em dev` o item `[humano] Spec sensível mergeada na dev sem segundo
+humano`, que o mantenedor confere no G5; sem ele a ação é `marcar-g5` (a sessão acrescenta o item), e
+o `merge` só sai do `merge-dev.mjs` que o encontra. A dispensa vai em `notas`, com a fonte (rótulo,
+nunca caminho), a rodada usada e o motivo do Jev; a sessão a copia no comentário do merge e no
+`lembrar`, e a linha `Dispensa sensível:` do relatório do passo vai ao log do condutor. A linha
+`Segundo humano` só é lida da base, nunca da árvore da PR nem do `CLAUDE.md` do workspace (que a
+própria sessão edita); sem a linha, vale `sim`. Toda PR que muda essa linha em qualquer `CLAUDE.md`
+para (condição `segundo-humano`). `alta` do `seguranca` ou do `dados`, `Segundo humano` declarado ou a
+regra antiga: para como antes. A dispensa vale só para a `dev`; a `main` e a instalação viva continuam
+do mantenedor.
 
 ### A política do workspace
 
@@ -277,9 +295,11 @@ Passo sem arquivo é erro do condutor, não uma sessão vazia. A forma `PROXIMO:
 `PARADA:` sem caso saíram na F4c.
 
 **Onde a frente termina.** Na `dev`, com a PR mergeada e o card em 🧪 Validação em Dev. Ela não faz
-merge na `main`, tag nem release: isso é o `gm-release`. Spec sensível também termina em `PARADA
-caso=c` (o merge na `dev` espera o humano), salvo a sensível **só pelo fail-closed** num repo que
-declara não ter segundo humano, que o `merge-dev.mjs` dispensa (`### Especificação, por dentro`).
+merge na `main`, tag nem release: isso é o `gm-release`. Spec sensível termina na `dev` como as
+outras quando o `merge-dev.mjs` a dispensa (fail-closed ou termo, num repo que declara não ter segundo
+humano: `### Especificação, por dentro`), com o item `[humano]` no `## Validação em dev` para o G5; e
+em `PARADA caso=c` quando ele recusa (`alta` do `seguranca` ou do `dados`, `Segundo humano` declarado,
+um segundo `reavaliar-spec` ou `reavaliar-codigo` na mesma passada).
 Uma frente despachada por achado termina como qualquer outra: na `dev` quando o `merge-dev.mjs`
 devolve `pode: true`, e em `PARADA caso=c` quando ele recusa.
 A `dev` recebe o que já rodou no local: os critérios passaram pelo passo `qa` no head da PR, e o corpo
@@ -466,7 +486,10 @@ rodada do painel e o registro do QA (`herdaRevisao`, com a nota `qa: registro he
 suíte não herda: o `Portão local: verde em <H>` roda de novo em H, porque a `dev` nova pode quebrar o
 card sem tocar nos arquivos dele. Conflito resolvido em arquivo do card, ou merge que traz conteúdo
 próprio, não herda: rodada nova. Por isso o `atualizar` do `merge-dev` é merge da `dev`, a suíte e o
-`--publicar`, sem rodada nova.
+`--publicar`, sem rodada nova. A PR em `CONFLICTING` também sai `atualizar`, e não `parar`: a sessão
+junta a `dev` e resolve o conflito na worktree, só nos arquivos em conflito; como isso toca arquivo do
+card, o `merge-dev.mjs` seguinte pede a rodada nova pela regra acima. O teto de duas atualizações
+continua.
 
 **Sem validação local verde no head, a PR do card não abre.** Com `--card` e sinal de esteira (o
 `--exigir-qa`, que o passo `entregar` sempre passa, ou as pastas `<git-common-dir>/esteira/pareceres/` ou
@@ -655,8 +678,9 @@ perguntado.
 A tabela do bloco tem três colunas por ponto de decisão. *Decide*: aprovar artefato do próprio card
 (depois da crítica que o passo exige), escolher entre os caminhos que a skill oferece, commit e push na
 branch do card com a verificação verde, o **merge na `dev` da PR do próprio card** (só quando o
-`merge-dev.mjs` devolve `pode: true`: G4 de autor com escrita no repo, QA e painel verdes; inclusive spec
-sensível só pelo fail-closed num repo que declara não ter segundo humano, dispensa dita em `notas`), a base `dev`
+`merge-dev.mjs` devolve `merge`: G4 de autor com escrita no repo, QA e painel verdes; inclusive spec
+sensível por fail-closed ou por termo num repo que declara não ter segundo humano, dispensa dita em `notas` e
+item `[humano]` no `## Validação em dev` para o G5), a base `dev`
 da PR (outra só com `Motivo da base:` na spec), remover, sem `--force`, a worktree e a branch de task
 que a frente criou depois de juntá-la, e — **pela equipe**, painel e Relator — a escolha de produto que
 nada registrado responde e o desvio da spec, a decisão que caiu e a emenda (`## O Relator e a ata`).

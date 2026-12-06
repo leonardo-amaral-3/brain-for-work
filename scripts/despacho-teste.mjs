@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { montarCasa } from "./instalacao-falsa.mjs";
-import { argsClaude, julgarLinha, julgarSaida, montarPrompt, temResultado } from "../plugins/gm/skills/_esteira/lib/despacho.mjs";
+import { argsClaude, julgarLinha, julgarSaida, linhasDoResultado, montarPrompt, temResultado } from "../plugins/gm/skills/_esteira/lib/despacho.mjs";
 import { PROIBIDOS } from "../plugins/gm/skills/_esteira/lib/proibidos.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
@@ -104,6 +104,20 @@ t("saída stream-json: vale o último evento result; sem result é erro; temResu
   assert.equal(temResultado(res("FIM: ok")), true); // forma json
   assert.equal(temResultado(""), false);
   assert.equal(temResultado(null), false);
+});
+t("linhasDoResultado: com resultado, sem resultado, sem linha com o prefixo (#198)", () => {
+  const ev = (o) => JSON.stringify(o);
+  const res = (result) => ev({ type: "result", is_error: false, result });
+  const corpo = "Feito.\n  Dispensa sensível: sensivel: só por fail-closed (x); freio: item [humano]\nDispensa sensível: segunda\nPROXIMO: passo:qa o/r#7 --fase 1";
+  assert.deepEqual(linhasDoResultado(res(corpo), "Dispensa sensível:"), [
+    "Dispensa sensível: sensivel: só por fail-closed (x); freio: item [humano]",
+    "Dispensa sensível: segunda",
+  ]);
+  // stream-json: vale o último result, como no julgarSaida
+  const stream = [ev({ type: "system", subtype: "init" }), res("Dispensa sensível: velha\nFIM: a"), res(corpo)].join("\n");
+  assert.equal(linhasDoResultado(stream, "Dispensa sensível:").length, 2);
+  assert.deepEqual(linhasDoResultado(res("Feito.\nFIM: ok"), "Dispensa sensível:"), []);
+  for (const vazio of [null, "", "{não", ev({ type: "system", subtype: "init" }) + "\n"]) assert.deepEqual(linhasDoResultado(vazio, "Dispensa sensível:"), []);
 });
 
 // ---- falso no formato novo

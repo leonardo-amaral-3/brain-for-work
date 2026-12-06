@@ -26,11 +26,14 @@ criterion in the brain, and report. Everything the human reads is pt-BR; the car
   path of the real `~`. The home is **not a sandbox**: it isolates the environment, it does not stop a write through an
   absolute path. So the live installation (`skills/`, `hooks/`, `settings.json`, `settings.local.json`,
   `brain-workspaces.json` of the real Claude directory, and the `mcpServers` key of `~/.claude.json`) is checked by
-  hash before and after: if it changed, the run stops (exit `3`). Do not run `./sync.sh push` nor install anything in
+  hash before and after: if it changed, the run stops (exit `3`; step 3 says the one rerun it earns). Do not run `./sync.sh push` nor install anything in
   the real `~/.claude` while the QA runs.
 - **No retry on an assertion.** `qa.mjs` already runs a criterion once and, only if it failed, a second time to
   classify it: two failures → `reprovado`; the two runs diverge → `inconclusivo`. Never run it again until it
-  passes, and never turn a `reprovado` or `inconclusivo` into `verificado` by hand.
+  passes, and never turn a `reprovado` or `inconclusivo` into `verificado` by hand. One exception: a criterion
+  `inconclusivo` because the two runs **diverged** runs **once** more in the same head (reopen it with
+  `motivo: "instável: reexecutar uma vez"`); `qa.mjs` classifies the new pair as always (two passes → `verificado`).
+  Never a second rerun: still `inconclusivo`, it goes to the `entregar` step as it is.
 - **Test data comes only from the repo's seed or fixture, on a local or rehearsal host.** Never production.
 - Evidence of a **public** repo stays `local` (`<WS>/claude/qa/<repo>/<card>/<k>/`, outside the repo; only the
   hashes reach the PR). `evidencia: repo` is for a private repo, and a print only goes into a repo after the
@@ -88,7 +91,9 @@ criterion in the brain, and report. Everything the human reads is pt-BR; the car
      not be written: fix it, do not skip. Exit `3` = `PARADA caso=c` with the reason in stdout (`parada.motivo`): no way
      to test, the preparation failed, the live installation changed during the run, or the worktree is not exactly the
      head (uncommitted changes before the run, or a criterion that changed it) — stop,
-     `PARADA caso=c: <motivo>`.
+     `PARADA caso=c: <motivo>`. One exception: when `parada.motivo` says the **live installation changed** during the
+     run, run `qa.mjs` **once** more, with `--k` limited to the criteria that did not reach the head record; a second
+     exit `3` for that reason → `PARADA caso=c: a instalação viva mudou de novo durante o QA`.
    - **The head record.** Every run merges its results into `<git-common-dir>/esteira/qa/<card>/<head>.json` (path in
      `registro`), with the base directory of the evidence paths. This file, not the tool, is what the `entregar` step's
      local gate reads: it refuses the card's PR while any criterion of the head is not `verificado` (or `pulado` with a
