@@ -226,6 +226,13 @@ console.log("merge-dev.mjs: motivoDispensavel, exigeDados, temItemG5 e sinaisDoC
     [{ soFailClosed: false, motivo: "união não vazia: dado",
       motivosPorCategoria: { dado: "autor" } },
       specSem, true, "categoria citada fora de lista → exige (fail-closed)"],
+    // seguranca-1 da rodada delta 235219: o objeto liga `dado` e o motivo não o cita → a união das fontes exige.
+    [{ soFailClosed: false, motivo: "união não vazia: deploy",
+      motivosPorCategoria: { dado: ["autor"], deploy: ["autor"] } },
+      specSem, true, "objeto liga dado que o motivo não cita → exige (união das fontes)"],
+    [{ soFailClosed: false, motivo: "união não vazia: deploy",
+      motivosPorCategoria: { dado: ["jev-indisponivel"], deploy: ["autor"] } },
+      specSem, false, "objeto traz dado só com jev-indisponivel, fora do motivo → não exige"],
     [{ soFailClosed: true, motivo: "união não vazia: dado, migration" }, specSem, false, "sem o objeto: soFailClosed → não exige (registro antigo)"],
     [{ soFailClosed: false, motivo: "união não vazia: migration" }, specSem, true, "sem o objeto: lista cita migration → exige (registro antigo)"],
     [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",

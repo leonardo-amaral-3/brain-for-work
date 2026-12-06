@@ -224,8 +224,9 @@ export function motivoDispensavel(sensivel) {
 // estado). Senão, só com o `motivo` em `união não vazia: `:
 // - **com** `motivosPorCategoria` (o `--consultar` do #198): para cada categoria de `CATEGORIAS_DA_AREA.dados` que a
 //   lista do `motivo` cita, exige quando ela tem motivo de `MOTIVOS_QUE_LIGAM` — o mesmo critério com que o painel
-//   liga a área (`confianca-baixa` liga; `jev-indisponivel` sozinho não). Categoria citada que o objeto omite, ou
-//   traz fora de lista, exige (fail-closed). Neste caminho o `soFailClosed` não conta;
+//   liga a área (`confianca-baixa` liga; `jev-indisponivel` sozinho não), e também para a categoria da área que só
+//   o objeto traz (a união das duas fontes). Categoria citada que o objeto omite, ou traz fora de lista, exige
+//   (fail-closed). Neste caminho o `soFailClosed` não conta;
 // - **sem** ele (registro de antes do #198): `soFailClosed === true` não exige; senão, exige quando a lista do
 //   `motivo` cita `dado` ou `migration`.
 export function exigeDados({ sensivel, spec }) {
@@ -235,7 +236,10 @@ export function exigeDados({ sensivel, spec }) {
   const daArea = CATEGORIAS_DA_AREA.dados.filter((c) => citadas.includes(c));
   const porCategoria = sensivel.motivosPorCategoria;
   if (porCategoria !== null && typeof porCategoria === "object" && !Array.isArray(porCategoria)) {
-    return daArea.some((c) => !Array.isArray(porCategoria[c]) || porCategoria[c].some((m) => MOTIVOS_QUE_LIGAM.includes(m)));
+    // A união das duas fontes (seguranca-1 da rodada delta 235219): uma categoria da área que só o objeto traz
+    // também conta, para uma entrada incoerente nunca afrouxar a exigência.
+    const daUniao = CATEGORIAS_DA_AREA.dados.filter((c) => citadas.includes(c) || Object.hasOwn(porCategoria, c));
+    return daUniao.some((c) => !Array.isArray(porCategoria[c]) || porCategoria[c].some((m) => MOTIVOS_QUE_LIGAM.includes(m)));
   }
   if (sensivel.soFailClosed === true) return false;
   return daArea.length > 0;
