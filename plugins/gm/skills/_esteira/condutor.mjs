@@ -642,10 +642,15 @@ class Condutor {
   // `lib/lugar-specs.mjs` do passo especificar): declarada fora do checkout → só `<raiz>/<n>-*/spec.md`, e a spec
   // nunca vai para a branch; declarada dentro → a busca de sempre com o prefixo dela no lugar de `planning/`; sem a
   // linha → origin/<base> (git ls-tree), checkout/planning, <workspace>/planning.
+  // Atenção: a busca pode gravar. Com `est.spec` na cópia de <dir>/spec e a raiz declarada fora do checkout, o
+  // specNaRaizDeclarada leva a pasta para a raiz quando ela ainda não está lá (#201); é a única escrita daqui.
   localizarSpec(n) {
     const { checkout, workspace, base } = this.est;
     const dePasta = (caminho) => ({ caminho, pasta: basename(dirname(caminho)) });
-    if (this.est.spec && existsSync(this.est.spec)) return { ...dePasta(this.est.spec), planejamento: this.planejamentoDe(this.est.spec) };
+    if (this.est.spec && existsSync(this.est.spec)) {
+      const caminho = this.specNaRaizDeclarada(n, this.est.spec) ?? this.est.spec;
+      return { ...dePasta(caminho), planejamento: this.planejamentoDe(caminho) };
+    }
 
     const lugar = (this.lugar = this.lerLugarDasSpecs());
     if (lugar.rel === null) {
@@ -665,6 +670,43 @@ class Condutor {
     const emWs = achar(join(workspace, "planning"), n);
     if (emWs) return { ...dePasta(emWs), planejamento: "workspace" };
     return null;
+  }
+  // #201: a cópia que o estacaoSpec deixou em <dir>/spec numa rodada anterior à linha `Specs` não vale mais quando a
+  // raiz declarada fica fora do checkout: é lá que o passo planejar escreve as tasks, e o pastaTasks as procura ao
+  // lado da spec. A frente passa a ler a spec da raiz: a pasta de mesmo nome (ou outra `<n>-*` que já esteja lá) e,
+  // sem nenhuma, a cópia é levada para lá (sem sobrescrever nada): esta função GRAVA na raiz declarada, que costuma
+  // ser outro repo ou pasta privada, e o log registra origem e destino. Qualquer outro caminho volta `null`.
+  specNaRaizDeclarada(n, caminho) {
+    if (!resolve(caminho).startsWith(resolve(join(this.dir, "spec")) + sep)) return null;
+    this.lugar ??= this.lerLugarDasSpecs();
+    if (this.lugar.rel !== null) return null;
+    const pasta = basename(dirname(caminho));
+    const mesma = join(this.lugar.raiz, pasta, "spec.md");
+    const trocar = (spec) => {
+      log(`spec da frente trocada da cópia em ${dirname(caminho)} pela da raiz declarada (${spec})`);
+      return spec;
+    };
+    if (existsSync(mesma)) return trocar(mesma);
+    const outra = achar(this.lugar.raiz, n);
+    if (outra) return trocar(outra);
+    const destino = join(this.lugar.raiz, pasta);
+    // Falha de disco (EACCES, ENOSPC, raiz montada e ausente) para a unidade raiz com caso c, como a linha `Specs` sem
+    // resolução, e não vira erro do condutor. A mensagem leva só a pasta e o código do erro: ela vai para o card.
+    // A cópia vai primeiro para uma pasta irmã e entra com um rename (atômico no mesmo disco): um processo morto no
+    // meio não deixa `<raiz>/<pasta>/spec.md` sem o resto, o que a retomada tomaria por pasta completa.
+    const tmp = join(this.lugar.raiz, `.${pasta}.copia-${process.pid}`);
+    try {
+      rmSync(tmp, { recursive: true, force: true });
+      cpSync(dirname(caminho), tmp, { recursive: true, force: false, errorOnExist: false });
+      renameSync(tmp, destino);
+    } catch (e) {
+      rmSync(tmp, { recursive: true, force: true });
+      // A mensagem do Node costuma trazer o caminho absoluto da raiz: ela fica só no log local.
+      log(`falha ao levar a spec ${pasta} para a raiz declarada: ${e.message}`);
+      throw new Parada(`não levei a spec ${pasta} da cópia em <estado>/spec para a raiz Specs declarada: ${e.code ?? e.name ?? "erro"}`, "c");
+    }
+    log(`spec da frente levada de ${dirname(caminho)} para a raiz declarada (${destino})`);
+    return mesma;
   }
   // `{ declarada, raiz, rel }`: `rel` é o prefixo (posix) da raiz dentro do checkout, `null` quando ela fica fora.
   // O CLAUDE.md do repo é o de origin/<base>, e não o do checkout principal (que pode estar noutra branch).
