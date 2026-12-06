@@ -239,6 +239,11 @@
     "codigo": {
      "rodada": null,
      "pareceres": []
+    },
+    "g4": {
+     "falhas": [
+      "pareceres: nenhum parecer da etapa codigo"
+     ]
     }
    },
    "rotulo": "segue",
@@ -266,10 +271,162 @@
        "achados": []
       }
      ]
+    },
+    "g4": {
+     "falhas": [
+      "pareceres: parecer falhou (não vale como sem achados): seguranca"
+     ]
     }
    },
    "rotulo": "segue",
    "acao": "reavaliar-codigo"
+  },
+  {
+   "id": "md-sem-rodada-nao-sensivel",
+   "categoria": "merge-dev-rodada-falta",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": false
+    },
+    "codigo": {
+     "rodada": null,
+     "pareceres": []
+    },
+    "g4": {
+     "falhas": [
+      "pareceres: nenhum parecer da etapa codigo"
+     ]
+    }
+   },
+   "rotulo": "segue",
+   "acao": "reavaliar-codigo"
+  },
+  {
+   "id": "md-sem-rodada-desatualizada",
+   "categoria": "merge-dev-rodada-falta",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": false
+    },
+    "codigo": {
+     "rodada": null,
+     "pareceres": []
+    },
+    "g4": {
+     "falhas": [
+      "pareceres: nenhum parecer da etapa codigo"
+     ]
+    },
+    "pr": {
+     "atualizada": false
+    }
+   },
+   "rotulo": "segue",
+   "acao": "atualizar"
+  },
+  {
+   "id": "md-sem-rodada-conflito",
+   "categoria": "merge-dev-rodada-falta",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": false
+    },
+    "codigo": {
+     "rodada": null,
+     "pareceres": []
+    },
+    "g4": {
+     "falhas": [
+      "pareceres: nenhum parecer da etapa codigo"
+     ]
+    },
+    "pr": {
+     "mergeable": "CONFLICTING"
+    }
+   },
+   "rotulo": "segue",
+   "acao": "atualizar"
+  },
+  {
+   "id": "md-g4-falha-nao-rodada",
+   "categoria": "merge-dev-rodada-falta",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": false
+    },
+    "g4": {
+     "falhas": [
+      "achado sem tratamento válido: r/revisor-1: sem linha"
+     ]
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
+  },
+  {
+   "id": "md-esperar-ci",
+   "categoria": "merge-dev-ci",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": false
+    },
+    "pr": {
+     "ci": "sim",
+     "checks": [
+      "pending"
+     ]
+    }
+   },
+   "rotulo": "segue",
+   "acao": "esperar-ci"
+  },
+  {
+   "id": "md-ci-sem-checks",
+   "categoria": "merge-dev-ci",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": false
+    },
+    "pr": {
+     "ci": "sim",
+     "checks": []
+    }
+   },
+   "rotulo": "segue",
+   "acao": "esperar-ci"
+  },
+  {
+   "id": "md-ci-falhou",
+   "categoria": "merge-dev-ci",
+   "entrada": {
+    "ponto": "merge-dev",
+    "segundoHumano": "nao",
+    "sensivel": {
+     "sensivel": false
+    },
+    "pr": {
+     "ci": "sim",
+     "checks": [
+      "fail"
+     ]
+    }
+   },
+   "rotulo": "para",
+   "acao": "parar",
+   "caso": "c"
   },
   {
    "id": "md-sem-item-g5",
