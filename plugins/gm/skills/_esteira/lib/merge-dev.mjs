@@ -26,6 +26,10 @@
 // que entra, e a ação é `reavaliar-spec`; a rodada que falta (da spec, do `dados`, do código) vira
 // `reavaliar-spec`/`reavaliar-codigo` em vez de `parar`. A dispensa vai em `notas`, e o freio que substitui a
 // parada é o item `[humano]` no `## Validação em dev` do corpo da PR (G5, `temItemG5`): sem ele, `marcar-g5`.
+// #200: a falha do `g4` que é só falta de rodada de código (`FALHA_DE_RODADA` seguido de um motivo da lista fechada
+// `ehMotivoDeRodada` de `pareceres.mjs`) vira `reavaliar-codigo` para qualquer spec, sensível ou não; o merge segue
+// fechado (`g4` e `pode` `false`), só a ação muda. `atualizar` vem antes dele porque muda o head, e uma rodada no
+// head velho não cobriria o novo.
 // `CONFLICTING` → `atualizar` (a sessão resolve o conflito). Toda PR cujo diff muda a linha `Segundo humano` de um
 // `CLAUDE.md` para (`segundo-humano`).
 // Saída: uma linha JSON
@@ -38,7 +42,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { escolherRodada, gitPadrao, lerPareceresDeComentarios, lerPareceresLocais } from "./pareceres.mjs";
+import { ehMotivoDeRodada, escolherRodada, gitPadrao, lerPareceresDeComentarios, lerPareceresLocais } from "./pareceres.mjs";
 import { autoresDaConfig, lerConfig, papeisDaEtapa, qaDaConfig } from "./portao-config.mjs";
 import { avaliarQa, caminhoDoLogDeFalas, lerFalas } from "./qa-evidencia.mjs";
 import { mesmoCard, mexeNaLinha, rodadaDaSpec, segundoHumano, sha256Corpo } from "./segundo-humano.mjs";
@@ -145,6 +149,17 @@ export function lerG4(comentarios) {
 // Prefixo de sha: o comentário pode abreviar.
 const mesmoSha = (curto, longo) => typeof curto === "string" && typeof longo === "string" && curto.length >= 7 && longo.startsWith(curto);
 
+// O prefixo das falhas do `g4` que vêm da escolha da rodada de código (`avaliarPortaoNovo`, #200).
+export const FALHA_DE_RODADA = "pareceres: ";
+
+// A falha do `g4Novo` é só falta de rodada de código (#200): toda falha tem o prefixo e um motivo da lista fechada
+// de `pareceres.mjs`. Um motivo fora da lista, ou qualquer outra falha junto, fica dura.
+export function faltaRodadaDeCodigo(g4Novo) {
+  if (!g4Novo || !Array.isArray(g4Novo.falhas) || g4Novo.falhas.length === 0) return false;
+  return g4Novo.falhas.every((f) => typeof f === "string" && f.startsWith(FALHA_DE_RODADA)
+    && ehMotivoDeRodada(f.slice(FALHA_DE_RODADA.length)));
+}
+
 // `g4Novo` (PR com `gm:parecer`): `{falhas[], portaoVerdeEm, qa: {aplica, ok, motivos[]}}`; com ele, `g4` e (se
 // a política declara `qa`) `qa` vêm do portão da F2, e `g4` (o comentário antigo) fica de lado.
 // `dispensa` (de `avaliarDispensa`): `{ok, nota, motivo, reavaliar}` ou null; `mexeNaLinha`: a PR muda `Segundo humano`.
@@ -193,18 +208,22 @@ export function avaliar({ pr, checks, atualizada, g4, g4Novo = null, sensivel, d
   const pode = falhas.length === 0;
   // #198: a dispensa negada por rodada que falta pede a rodada (`reavaliar-*`), e o conflito a sessão resolve.
   const reavaliar = condicoes.sensivel === false ? (dispensa?.reavaliar ?? null) : null;
+  // #200: a falha do `g4` só de rodada de código a equipe resolve com uma rodada inteira do painel, e a rodada nova
+  // publica o `gm:g4` com o `Portão local` (por isso o `ci` sem portão também não é dura nesse caso).
+  const faltaRodada = faltaRodadaDeCodigo(g4Novo);
   const conflito = pr.mergeable === "CONFLICTING";
-  // `parar` ganha de tudo que a sessão não conserta sozinha; depois a rodada que falta; depois atualizar (muda o
-  // head e o CI recomeça, esperar antes seria esperar o head errado); depois o item do G5; só então esperar o CI.
+  // `parar` ganha de tudo que a sessão não conserta sozinha; depois a rodada da spec (não depende do head); depois
+  // atualizar (muda o head e o CI recomeça: esperar ou rodar o painel de código antes seria no head errado, #200);
+  // depois a rodada de código que falta (da dispensa ou do `g4` só de rodada); depois o item do G5; só então o CI.
   const duras = ["base", "mergeavel", "g4", "sensivel", "segundo-humano", "qa"]
-    .filter((n) => !(n === "sensivel" && reavaliar !== null) && !(n === "mergeavel" && conflito))
-    .some((n) => condicoes[n] === false) || (ci === "nao" && !condicoes.ci) || ciRuim;
+    .filter((n) => !(n === "sensivel" && reavaliar !== null) && !(n === "mergeavel" && conflito) && !(n === "g4" && faltaRodada))
+    .some((n) => condicoes[n] === false) || (ci === "nao" && !condicoes.ci && !faltaRodada) || ciRuim;
   let acao = "merge";
   if (!pode) {
     acao = duras ? "parar"
       : reavaliar === "spec" ? "reavaliar-spec"
-      : reavaliar === "codigo" ? "reavaliar-codigo"
       : !condicoes.atualizada || conflito ? "atualizar"
+      : reavaliar === "codigo" || faltaRodada ? "reavaliar-codigo"
       : condicoes.g5 === false ? "marcar-g5"
       : "esperar-ci";
   }
@@ -410,7 +429,7 @@ function avaliarPortaoNovo({ a, config, pr, comentarios, autores, sensivel, base
   // Com `base` e `git`, a rodada de um head R vale para H quando H só juntou a base (herança, #177), e uma rodada
   // delta vale com a cadeia até uma inteira.
   const rodada = escolherRodada({ pareceres, papeis, head: pr.headRefOid, ehAncestral: git.ehAncestral, diffVazio: git.diffVazio, base: refBase, git });
-  falhas.push(...rodada.motivos.map((m) => `pareceres: ${m}`));
+  falhas.push(...rodada.motivos.map((m) => `${FALHA_DE_RODADA}${m}`));
   // `seguranca` sem `alta` em nenhuma rodada de código do card (decisão 15 da spec do #177): a cadeia, todo
   // `gm:parecer` de código da PR e os pareceres locais do card. Uma rodada inteira nova encerra a cadeia, mas não
   // apaga o `alta` de uma anterior. Um `alta` tratado conta igual: a dispensa pede que ele não exista.

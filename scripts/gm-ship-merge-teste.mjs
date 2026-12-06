@@ -313,7 +313,7 @@ try {
     afirmar(saida?.pode === true, "com --ci sim e checks verdes também passa");
 
     saida = novo([comentarioParecer(parecerDe("revisor")), comentarioParecer(parecerDe("arquiteto", { estado: "falhou", achados: [] })), g4Novo()]);
-    afirmar(saida?.pode === false && saida.acao === "parar" && saida.falhas.some((f) => f.includes("parecer falhou")), "parecer `falhou` → g4 false, parar (não vale como sem achados)");
+    afirmar(saida?.pode === false && saida.condicoes.g4 === false && saida.acao === "reavaliar-codigo" && saida.falhas.some((f) => f.includes("parecer falhou")), "parecer `falhou` → g4 false, reavaliar-codigo (não vale como sem achados; a rodada nova resolve, #200)");
     saida = novo([comentarioParecer(parecerDe("revisor")), g4Novo()]);
     afirmar(saida?.condicoes.g4 === false && saida.falhas.some((f) => f.includes("sem parecer de: arquiteto")), "papel faltando na rodada → g4 false");
 
@@ -573,7 +573,7 @@ try {
     saida = pr177({ comentarios: [cp(parecerCod("revisor")), cp(parecerCod("arquiteto")), cp(parecerCod("seguranca", [altaCod])), g4(`${RC}/seguranca-1: corrigido em ${corrigido.slice(0, 9)}`)] });
     afirmar(saida?.condicoes.g4 === true && saida.condicoes.sensivel === false && saida.falhas.some((f) => f.includes(`alta do seguranca no código (${RC}/seguranca-1)`)), "`alta` do seguranca no código, mesmo tratado → recusa");
     saida = pr177({ comentarios: [cp(parecerCod("revisor")), cp(parecerCod("arquiteto")), g4()] });
-    afirmar(saida?.condicoes.g4 === false && saida.pode === false, "sem o parecer do seguranca no código → g4 falha (o papel é exigido com spec sensível)");
+    afirmar(saida?.condicoes.g4 === false && saida.pode === false && saida.acao === "reavaliar-codigo" && saida.falhas.some((f) => f.startsWith("g4: pareceres: ") && f.includes("sem parecer de: seguranca")), "sem o parecer do seguranca no código, sem --papeis → g4 falha (o papel é exigido com spec sensível) e a ação é reavaliar-codigo (#200)");
     saida = pr177({ comentarios: [cp(parecerCod("revisor")), cp(parecerCod("arquiteto")), g4()], extra: ["--papeis", "revisor,arquiteto"] });
     afirmar(saida?.condicoes.g4 === true && saida.condicoes.sensivel === false && saida.acao === "reavaliar-codigo" && saida.falhas.some((f) => f.includes(`dispensa negada: sem parecer ok do seguranca na rodada de código ${RC}`)), "`--papeis` sem o seguranca e rodada sem ele → g4 passa, a dispensa é negada e a ação é reavaliar-codigo (#198)");
 
