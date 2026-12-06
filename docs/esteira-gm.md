@@ -143,7 +143,8 @@ dispensados como estão.
 O que falta para a dispensa vira trabalho da equipe, e não parada: sem rodada da spec na versão atual,
 sem o `dados` onde ele é exigido, ou com motivo que pede reclassificação, a ação é `reavaliar-spec` (a
 sessão reclassifica e roda o painel da spec, com o Relator); sem rodada de código que cubra o head com
-o `seguranca` `ok`, `reavaliar-codigo` (uma rodada inteira do painel `codigo`). Cada um roda **uma**
+todos os papéis `ok` (ou, com spec sensível, com o `seguranca` `ok`), `reavaliar-codigo` (uma rodada
+inteira do painel `codigo`, depois de atualizar a branch se ela estiver atrás). Cada um roda **uma**
 vez por passada; o segundo para com `caso=c`. Com a dispensa, o freio passa ao trem: o corpo da PR
 precisa trazer no `## Validação em dev` o item `[humano] Spec sensível mergeada na dev sem segundo
 humano`, que o mantenedor confere no G5; sem ele a ação é `marcar-g5` (a sessão acrescenta o item), e
