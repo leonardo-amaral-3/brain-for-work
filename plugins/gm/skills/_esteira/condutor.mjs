@@ -698,7 +698,9 @@ class Condutor {
       renameSync(tmp, destino);
     } catch (e) {
       rmSync(tmp, { recursive: true, force: true });
-      throw new Parada(`não levei a spec ${pasta} da cópia em <estado>/spec para a raiz Specs declarada: ${e.code ?? e.message}`, "c");
+      // A mensagem do Node costuma trazer o caminho absoluto da raiz: ela fica só no log local.
+      log(`falha ao levar a spec ${pasta} para a raiz declarada: ${e.message}`);
+      throw new Parada(`não levei a spec ${pasta} da cópia em <estado>/spec para a raiz Specs declarada: ${e.code ?? e.name ?? "erro"}`, "c");
     }
     log(`spec da frente levada de ${dirname(caminho)} para a raiz declarada (${destino})`);
     return mesma;
