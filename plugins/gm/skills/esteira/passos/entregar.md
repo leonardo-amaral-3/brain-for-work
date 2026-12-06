@@ -188,8 +188,10 @@ one. Otherwise it runs after the gate is green, over the whole range of the bran
 code: the panel runs each role in its own executor.
 
 **Delta rounds.** From the unit's second `codigo` round on, the conductor reviews only what is new: stage
-`codigo-delta`, `--range <head of the previous ok round>..HEAD` and `--base-ref origin/<base>`. A delta round is valid
-only as a link of a **chain** that ends in a whole `codigo` round, every link with every role `ok` and a valid
+`codigo-delta`,
+`--range <head of the previous ok round **of this card**>..HEAD` (the `card` of its opinions names this card, as
+`<repo>#<n>` or `<owner>/<repo>#<n>`; a round of another card in the shared folder never counts) and
+`--base-ref origin/<base>`. A delta round is valid only as a link of a **chain** that ends in a whole `codigo` round, every link with every role `ok` and a valid
 handling; the gate (`escolherRodada`) refuses a delta round without that chain, and `--publicar` posts every link.
 Each role's prompt also carries `refutados_anteriores` (the findings refuted in earlier rounds of the same card: id,
 role, severity, title, file and line, never the refutation text) and, when the spec has a `## Emendas` (or
@@ -435,7 +437,10 @@ did, without its ceremony.
    `aceito: <motivo>`. These comments have no `<rodada>/<papel>-<n>` id: they are answered on their threads and never
    enter the handling file, which holds only panel findings.
 4. **Every push to an open PR redoes the review of what it added:** the local gate; a panel `codigo` round over the
-   **new** range only (`--range <head_revisado of the previous round>..HEAD`, read from that round's JSON); its
+   **new** range only
+   (`--range <head_revisado of the previous ok round **of this card**>..HEAD`, read from that round's JSON; the `card`
+   of its opinions names this card, as `<repo>#<n>` or `<owner>/<repo>#<n>`; a round of another card in the shared
+   folder never counts); its
    findings handled; the handling file of the new round, with the `Portão local:` line of the new head, written over
    `<git-common-dir>/esteira/card/<n>/tratamento.md`; `## O portão local` again; and step 5 of `## Abrir a PR` (the
    `--publicar` with `--tratamento`, which posts it as the `<!-- gm:g4 rodada=<nova> -->` comment). Without that comment `merge-dev.mjs` finds no handling for the round and stops. Do not toggle
@@ -470,9 +475,11 @@ goes to production — `main` only moves through `gm-release`. The row `Merge na
      (the `--publicar` with `--tratamento`). **No new panel round and no new QA:** a head that only adds merges of
      the base that do not touch the card's files (and bring nothing outside them different from the base) inherits
      the round and the QA record of the reviewed head (`herdaRevisao`); the suite never inherits, it runs again on H.
-     A new round (as in `## PR já aberta` step 4) only when `merge-dev.mjs` then fails on `pareceres:` or `qa:` (the
+     A new round (as in `## PR já aberta` step 4) only when `merge-dev.mjs` then fails on `qa:` (the
      join touched the card's files, or brought something of its own — a resolved conflict always did, so it always
-     takes the new round under that rule). Then `merge-dev.mjs` again. At most **two**
+     takes the new round under that rule). When it then returns `reavaliar-codigo` (the join touched the card's files,
+     so the round no longer covers the head), follow that item: one **whole** round, which counts for its ceiling of
+     once per pass. Then `merge-dev.mjs` again. At most **two**
      updates; after that, `PARADA caso=c: a PR não acompanha a dev depois de duas atualizações`.
    - `reavaliar-spec` → the spec panel has no closed round on the current `spec.md` (or the sensitivity reason is not
      waivable as it stands: the spec changed after the classification, no record, unreadable record). The session
@@ -481,11 +488,13 @@ goes to production — `main` only moves through `gm-release`. The row `Merge na
      spec's own type) with the `--sensivel` of that verdict, closes the round with the Relator, `--tema "Reavaliação da
      spec"` (exit `3` → `PARADA caso=b`, as in `## Relator e ata`), records the ata and runs `merge-dev.mjs` again. At
      most **once** per pass: a second `reavaliar-spec` → `PARADA caso=c: o painel da spec não fecha na versão atual`.
-   - `reavaliar-codigo` → no `codigo` round covers the head with the `seguranca` `ok`. The session runs one **whole**
-     round of the `codigo` panel on the head (the command of step 1 of the panel section above, with `--sensivel sim`), handles
-     its findings under the cycle cut, publishes opinions and `gm:g4` (step 5 of `## Abrir a PR`, the `--publicar`) and
-     runs `merge-dev.mjs` again. At most **once** per pass: a second `reavaliar-codigo` →
-     `PARADA caso=c: o painel de código não fecha com o seguranca`.
+   - `reavaliar-codigo` → no `codigo` round covers the head with every required role `ok` (the `g4` failed only on
+     `pareceres:`), or, on a sensitive spec, no round has the `seguranca` `ok`. The session runs one **whole** round
+     of the `codigo` panel on the head (the command of step 1 of the panel section above, with the same `--sensivel`
+     that step uses), handles its findings under the cycle cut, publishes opinions and `gm:g4` (step 5 of
+     `## Abrir a PR`, the `--publicar`) and runs `merge-dev.mjs` again. At most **once** per pass: a second
+     `reavaliar-codigo` → `PARADA caso=c: o painel de código não fecha: <the pareceres: failures of merge-dev.mjs, or
+     the reason the waiver was denied>`.
    - `marcar-g5` → the sensitivity was waived and the PR body lacks the human check of the train. Read the whole body
      (`gh pr view <pr> --repo <owner>/<repo> --json body`), add to its `## Validação em dev` the item
      `- [ ] [humano] Spec sensível mergeada na dev sem segundo humano (<the part of the note between "sensivel: " and the first ";">): conferir o que a spec põe em ## Verificação pós-deploy — valida o mantenedor`

@@ -8,7 +8,9 @@
 // implementa; o eval sai `2` se a linha sumir.
 //
 // O ponto `merge-dev` já segue a regra nova do #198 (dispensa por lista de motivos, `dados` da spec, `reavaliar-*`,
-// G5 e conflito), pelos sinais do código de `sinaisDoCodigo`, o mesmo cálculo de `avaliarPortaoNovo`; os pontos `qa`
+// G5 e conflito), pelos sinais do código de `sinaisDoCodigo`, o mesmo cálculo de `avaliarPortaoNovo`, com as ações
+// `merge`, `atualizar`, `reavaliar-spec`, `reavaliar-codigo`, `marcar-g5`, `esperar-ci` (CI e checks na entrada,
+// #200) e `parar`; uma ação do `merge-dev` sem item em `REGRAS` lança (`regraDoMergeDev`). Os pontos `qa`
 // (uma reexecução do instável e da instalação que mudou) e `publicacao` (commit ainda local e conferido se refaz)
 // também. Sem I/O: não lê disco nem chama `git` ou `gh`.
 import { avaliar, avaliarDispensa, sinaisDoCodigo } from "./merge-dev.mjs";
@@ -38,6 +40,7 @@ export const REGRAS = [
   { id: "merge-dev-reavaliar-spec", ponto: "merge-dev", decisao: "segue", caso: null, acao: "reavaliar-spec", linha: L_MERGE },
   { id: "merge-dev-reavaliar-codigo", ponto: "merge-dev", decisao: "segue", caso: null, acao: "reavaliar-codigo", linha: L_MERGE },
   { id: "merge-dev-marcar-g5", ponto: "merge-dev", decisao: "segue", caso: null, acao: "marcar-g5", linha: L_MERGE },
+  { id: "merge-dev-esperar-ci", ponto: "merge-dev", decisao: "segue", caso: null, acao: "esperar-ci", linha: L_MERGE },
   { id: "merge-dev-parar", ponto: "merge-dev", decisao: "para", caso: "c", acao: "parar", linha: L_MERGE },
   { id: "qa-sem-como-testar", ponto: "qa", decisao: "para", caso: "c", acao: "parar", linha: L_VERMELHO },
   { id: "qa-instalacao-reexecutar", ponto: "qa", decisao: "segue", caso: null, acao: "reexecutar", linha: L_INSTAVEL },
@@ -64,6 +67,17 @@ export const REGRAS = [
 ];
 
 const regra = (id) => REGRAS.find((r) => r.id === id);
+
+// O item de `REGRAS` de uma ação do `merge-dev` (#200). Ação sem item lança, em vez de cair calada em
+// `merge-dev-merge`: a próxima ação nova do `merge-dev.mjs` aparece no eval como saída `2`.
+export function regraDoMergeDev(acao) {
+  const r = REGRAS.find((x) => x.ponto === "merge-dev" && x.acao === acao);
+  if (!r) throw new ErroDeEntrada(`ação do merge-dev sem item em REGRAS: ${acao}`);
+  return r;
+}
+
+// Os buckets do `gh pr checks` (#200): lista fechada, um valor fora dela não passa calado.
+const BUCKETS = ["pass", "fail", "pending", "skipping", "cancel"];
 const resultado = (id, motivo, padroes, acao) => {
   const r = regra(id);
   return { decisao: r.decisao, caso: r.caso, acao: acao ?? r.acao, motivo, linha: r.linha, padroes };
@@ -166,7 +180,12 @@ function mergeDev(e, padroes) {
     atualizada: lerPr(prE, "atualizada", "pr.atualizada", tipos.boolean, true),
     baseCerta: lerPr(prE, "baseCerta", "pr.baseCerta", tipos.boolean, true),
     itemG5: lerPr(prE, "itemG5", "pr.itemG5", tipos.boolean, true),
+    ci: lerPr(prE, "ci", "pr.ci", um("sim", "nao"), "nao"),
+    checks: lerPr(prE, "checks", "pr.checks", tipos.lista, []),
   };
+  pr.checks.forEach((b, i) => {
+    if (!BUCKETS.includes(b)) throw new ErroDeEntrada(`pr.checks[${i}] deve ser um de ${BUCKETS.join(" | ")}`);
+  });
   const [g4E, lerG4] = sub("g4");
   const falhasG4 = lerG4(g4E, "falhas", "g4.falhas", tipos.lista, []);
   const [qaE, lerQa] = sub("qa");
@@ -180,7 +199,8 @@ function mergeDev(e, padroes) {
   // 2. Os sinais do código pela mesma função que `avaliarPortaoNovo` (`merge-dev.mjs`) usa, sem cópia do cálculo.
   const g4Novo = {
     falhas: falhasG4,
-    portaoVerdeEm: HEAD,
+    // Sem rodada não há `gm:g4` com `Portão local`, como na CLI (#200).
+    portaoVerdeEm: codigo.rodada ? HEAD : null,
     qa: { aplica: true, ok: qa.ok, motivos: qa.motivos },
     rodada: codigo.rodada,
     ...sinaisDoCodigo({ elos: codigo.rodada ? [{ rodada: codigo.rodada }] : [], pareceres: codigo.pareceres, locais: [], card: null }),
@@ -196,11 +216,12 @@ function mergeDev(e, padroes) {
   const dispensa = avaliarDispensa({ sensivel, humano: { valor: segundoHumano }, g4Novo, spec, base: "dev", baseDaPr: pr.baseCerta ? "dev" : "outra" });
   const v = avaliar({
     pr: { state: pr.state, baseRefName: pr.baseCerta ? "dev" : "outra", mergeable: pr.mergeable, headRefOid: HEAD, body: corpo },
-    checks: [], atualizada: pr.atualizada, g4: null, g4Novo, sensivel, dispensa, mexeNaLinha: mexe, motivoDaBase: false, base: "dev", ci: "nao",
+    checks: pr.checks.map((bucket) => ({ bucket })), atualizada: pr.atualizada, g4: null, g4Novo, sensivel, dispensa,
+    mexeNaLinha: mexe, motivoDaBase: false, base: "dev", ci: pr.ci,
   });
   // 6. `parar` é a parada `caso=c`; qualquer outra ação a equipe resolve.
   if (v.acao === "parar") return resultado("merge-dev-parar", v.falhas.join("; "), padroes);
-  const id = REGRAS.find((r) => r.ponto === "merge-dev" && r.acao === v.acao)?.id ?? "merge-dev-merge";
+  const id = regraDoMergeDev(v.acao).id;
   return resultado(id, v.notas.join("; ") || v.falhas.join("; ") || v.acao, padroes, v.acao);
 }
 

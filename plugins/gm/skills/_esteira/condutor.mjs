@@ -78,7 +78,8 @@ import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { lerPasta, validarOndas } from "./lib/ondas.mjs";
-import { gitPadrao, herdaRevisao } from "./lib/pareceres.mjs";
+import { baseDaDelta, ehDelta, gitPadrao, herdaRevisao, mesmoSha } from "./lib/pareceres.mjs";
+import { mesmoCard } from "./lib/segundo-humano.mjs";
 import { autoresPermitidos, comentarioPermitido } from "./lib/tratamento.mjs";
 import { argsClaude, julgarSaida, linhaResultado, linhasDoResultado, montarPrompt as montarPromptDoPasso, PASSOS_PADRAO, temResultado } from "./lib/despacho.mjs";
 import { criarVagas, inicioDoProcesso, pastaDeVagas, processoVivo, TETO_PADRAO, tomarTravaDeProcesso } from "./lib/vagas.mjs";
@@ -1501,7 +1502,15 @@ class Condutor {
     }
     if (!existsSync(base)) return;
     const head = git(u.worktree, "rev-parse", "HEAD").stdout.trim();
+    // #200: a pasta de pareceres é comum a todas as worktrees do repo, e uma rodada de outro card cujo head está
+    // na base é ancestral de qualquer branch nova; só entra a rodada cujos pareceres são todos deste card
+    // (`mesmoCard`: `<repo>#<n>` ou `<owner>/<repo>#<n>`; parecer sem `card` não casa). O `card` é autodeclarado
+    // por quem escreve no `<git-common-dir>`: isto corrige um engano, não defende contra forja — o portão de
+    // merge continua valendo só pelos `gm:parecer` da PR, de autores permitidos.
+    const doCard = (p) => mesmoCard(p?.card, { numero: u.card, repo: this.card.repoCompleto });
+    let foraDoCard = 0;
     const rodadas = [];
+    const lidos = new Map(); // rodada → pareceres lidos, só em memória (o corte das deltas abaixo)
     for (const rodada of readdirSync(base).sort()) {
       let pareceres;
       try {
@@ -1511,15 +1520,41 @@ class Condutor {
       }
       const revisado = pareceres.map((p) => p.head_revisado).find(Boolean);
       if (!revisado || git(u.worktree, "merge-base", "--is-ancestor", revisado, "HEAD").status !== 0) continue;
+      if (pareceres.length === 0 || !pareceres.every(doCard)) {
+        foraDoCard++;
+        continue;
+      }
+      // A etapa vem dos pareceres, e não do primeiro: uma rodada mista é delta em qualquer ordem de arquivo.
+      const delta = ehDelta(pareceres);
       rodadas.push({
-        rodada, etapa: pareceres[0]?.etapa ?? null, head: revisado, atual: revisado === head,
+        rodada, etapa: delta ? "codigo-delta" : pareceres[0]?.etapa ?? null, head: revisado, atual: revisado === head,
+        base: delta ? baseDaDelta(pareceres) : null,
         papeis: Object.fromEntries(pareceres.map((p) => [p.papel, p.estado])),
       });
+      lidos.set(rodada, pareceres);
+    }
+    // #200: uma delta só fica apoiada numa rodada de código deste card que ficou, toda `ok`, cujos `head_revisado`
+    // são todos a base dela (a regra do `montarCadeia`). Cortar uma pode soltar outra: repete até não cortar mais.
+    // Cada delta cortada soma na contagem (a cadeia dela termina fora deste card).
+    const serveDeBase = (o, sha) => ehCodigo(o) && rodadaOk(o) && lidos.get(o.rodada).every((p) => mesmoSha(p.head_revisado, sha));
+    for (let cortou = true; cortou;) {
+      cortou = false;
+      for (let i = rodadas.length - 1; i >= 0; i--) {
+        const r = rodadas[i];
+        if (!ehDelta(lidos.get(r.rodada))) continue;
+        if (r.base && rodadas.some((o) => o !== r && serveDeBase(o, r.base))) continue;
+        rodadas.splice(i, 1);
+        foraDoCard++;
+        cortou = true;
+      }
     }
     const antes = JSON.stringify(u.rodadas || []);
+    const mudouFora = foraDoCard !== (u.foraDoCard ?? 0);
     u.rodadas = rodadas;
-    if (JSON.stringify(rodadas) !== antes) {
-      log(`#${u.card} retomada: ${rodadas.length} rodada(s) de parecer já gravada(s) na branch${rodadas.some((r) => r.atual) ? ", uma no head atual" : ""}`);
+    u.foraDoCard = foraDoCard;
+    if (JSON.stringify(rodadas) !== antes || mudouFora) {
+      const fora = foraDoCard > 0 ? `; ${foraDoCard} fora (de outro card, sem card ou delta sem base válida)` : "";
+      log(`#${u.card} retomada: ${rodadas.length} rodada(s) de parecer já gravada(s) na branch${rodadas.some((r) => r.atual) ? ", uma no head atual" : ""}${fora}`);
       this.salvar();
     }
   }
@@ -2031,6 +2066,7 @@ class Condutor {
       log(`#${u.card} painel ${saida.etapa ?? "codigo"}: rodada ${saida.rodada}${delta ? ` (range ${delta.slice(0, 12)}..HEAD)` : ""} (${saida.ok ? "ok" : "com papel falho"})`);
       const registro = {
         rodada: saida.rodada, etapa: saida.etapa ?? (delta ? "codigo-delta" : "codigo"), head, atual: true, ok: saida.ok,
+        base: delta ?? null,
         papeis: Object.fromEntries(saida.pareceres.map((p) => [p.papel, p.estado])),
       };
       return { saida, registro };

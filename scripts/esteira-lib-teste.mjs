@@ -267,7 +267,7 @@ console.log("merge-dev.mjs: motivoDispensavel, exigeDados, temItemG5 e sinaisDoC
 }
 
 // #177, critérios 3, 4 e 7: herança de head, cadeia de rodadas delta e o formato de `rodadas/`.
-const { escolherRodada, gitPadrao, herdaRevisao } = await import(pathToFileURL(doPlugin("pareceres.mjs")).href);
+const { MOTIVOS_DE_RODADA, ehMotivoDeRodada, escolherRodada, gitPadrao, herdaRevisao } = await import(pathToFileURL(doPlugin("pareceres.mjs")).href);
 const { avaliarQa } = await import(pathToFileURL(doPlugin("qa-evidencia.mjs")).href);
 const { caminhoDaRodada, lerRodadaArquivada, pastaDeRodadas, rodadaDoArquivo } = await import(pathToFileURL(doPlugin("tratamento.mjs")).href);
 
@@ -407,6 +407,99 @@ console.log("pareceres.mjs: escolherRodada com cadeia de rodadas delta");
   afirmar(!r.ok && /mais de 10 elos/.test(r.motivos.join()), "cadeia com mais de 10 elos: recusa");
   r = escolher(rodadaDe(INT, HEAD), { base: null });
   afirmar(r.ok && r.cadeia.map((e) => e.rodada).join() === INT, "rodada inteira, sem base: como hoje, cadeia só com ela");
+}
+
+console.log("pareceres.mjs: ehMotivoDeRodada, a lista fechada dos motivos de falta de rodada (#200)");
+{
+  const [X, HEAD] = ["1111111aaaaaaa", "3333333ccccccc"];
+  const papeis = ["revisor", "arquiteto"];
+  const p = (rodada, papel, head, extra = {}) => ({
+    rodada, id_parecer: `${rodada}/${papel}`, papel, etapa: rodada.startsWith("codigo-delta") ? "codigo-delta" : "codigo",
+    head_revisado: head, estado: "ok", achados: [], divergencias: [], ...extra,
+  });
+  const rodadaDe = (rodada, head, base_sha) => papeis.map((papel) => p(rodada, papel, head, base_sha ? { range: { base: "x", head: "HEAD", base_sha } } : {}));
+  const INT = "codigo-aaaaaaaaaaaa-20261205T100000";
+  const D1 = "codigo-delta-bbbbbbbbbbbb-20261205T110000";
+  const escolher = (pareceres, extra = {}) => escolherRodada({ pareceres, papeis, head: HEAD, ehAncestral: () => true, diffVazio: () => false, base: "origin/dev", ...extra });
+  const longa = [...rodadaDe(INT, "0000000000a000")];
+  for (let i = 0; i < 10; i++) {
+    const de = `0000000000a${String(i).padStart(3, "0")}`;
+    const ate = i === 9 ? HEAD : `0000000000a${String(i + 1).padStart(3, "0")}`;
+    longa.push(...rodadaDe(`codigo-delta-${String(i).padStart(12, "0")}-20261205T13${String(i).padStart(2, "0")}00`, ate, de));
+  }
+  // Um cenário por motivo, na ordem de MOTIVOS_DE_RODADA: o motivo vem de escolherRodada, nunca escrito à mão.
+  const cenarios = [
+    ["nenhum parecer", escolher([])],
+    ["parecer só de outro head, não ancestral nem de diff vazio", escolher(rodadaDe(INT, X), { ehAncestral: () => false })],
+    ["papel faltando", escolher([p(INT, "revisor", HEAD)])],
+    ["papel falhou", escolher([p(INT, "revisor", HEAD), p(INT, "arquiteto", HEAD, { estado: "falhou" })])],
+    ["delta sem base", escolher([...rodadaDe(INT, X), ...rodadaDe(D1, HEAD, X)], { base: null })],
+    ["delta sem cadeia", escolher(rodadaDe(D1, HEAD, X))],
+    ["cadeia de delta com mais de 10 elos", escolher(longa)],
+  ];
+  afirmar(MOTIVOS_DE_RODADA.length === 7 && cenarios.length === 7, "sete motivos na lista, sete cenários");
+  cenarios.forEach(([nome, r], i) => {
+    afirmar(!r.ok && r.motivos.length === 1 && ehMotivoDeRodada(r.motivos[0]) && MOTIVOS_DE_RODADA[i].test(r.motivos[0]), `${nome}: "${r.motivos[0]}" está na lista (motivo ${i + 1})`);
+  });
+  for (const m of ["motivo inventado", "achado sem tratamento válido: x", "nenhum parecer da etapa spec-feature", "pareceres: nenhum parecer da etapa codigo", null, undefined, 7]) {
+    afirmar(ehMotivoDeRodada(m) === false, `fora da lista: ${JSON.stringify(m) ?? String(m)}`);
+  }
+}
+
+console.log("merge-dev.mjs: faltaRodadaDeCodigo e avaliar com a falha do g4 só de rodada (#200)");
+{
+  const { FALHA_DE_RODADA, avaliar, faltaRodadaDeCodigo } = await import(pathToFileURL(doPlugin("merge-dev.mjs")).href);
+  const RODADA = `${FALHA_DE_RODADA}nenhum parecer da etapa codigo`;
+  const FALHOU = `${FALHA_DE_RODADA}parecer falhou (não vale como sem achados): seguranca`;
+  const ACHADO = "achado sem tratamento válido: codigo-aaaaaaaaaaaa-20261205T100000/revisor-1";
+  const SEM_G4 = "não há gm:g4 rodada=codigo-aaaaaaaaaaaa-20261205T100000 de autor permitido";
+  afirmar(FALHA_DE_RODADA === "pareceres: ", "FALHA_DE_RODADA é o prefixo de sempre");
+  for (const [g, esperado, rotulo] of [
+    [null, false, "null"],
+    [{ falhas: [] }, false, "falhas: []"],
+    [{ falhas: "x" }, false, "falhas que não é lista"],
+    [{ falhas: [RODADA] }, true, "só pareceres: <motivo da lista>"],
+    [{ falhas: [RODADA, FALHOU] }, true, "dois motivos da lista"],
+    [{ falhas: [`${FALHA_DE_RODADA}motivo inventado`] }, false, "pareceres: motivo inventado"],
+    [{ falhas: [`${FALHA_DE_RODADA}nenhum parecer da etapa spec-feature`] }, false, "pareceres: motivo de outra etapa"],
+    [{ falhas: ["nenhum parecer da etapa codigo"] }, false, "motivo da lista sem o prefixo"],
+    [{ falhas: [RODADA, ACHADO] }, false, "misto: rodada e achado sem tratamento"],
+  ]) afirmar(faltaRodadaDeCodigo(g) === esperado, `faltaRodadaDeCodigo: ${rotulo} → ${esperado}`);
+
+  const HEAD = "3333333ccccccccccccccccccccccccccccccccc";
+  const naoSensivel = { sensivel: false, motivo: "união vazia" };
+  const sensivel = { sensivel: true, motivo: "união não vazia: dado", soFailClosed: true };
+  const pedeRodada = { ok: false, nota: null, motivo: "sem rodada do painel de código no head", reavaliar: "codigo" };
+  const negada = { ok: false, nota: null, motivo: "PR fora da base (a spec traz Motivo da base)", reavaliar: null };
+  const caso = ({ falhas = [RODADA], pr = {}, atualizada = true, sens = naoSensivel, dispensa = null, mexeNaLinha = false, g4Novo, g4 = null } = {}) => avaliar({
+    pr: { state: "OPEN", baseRefName: "dev", mergeable: "MERGEABLE", headRefOid: HEAD, body: "", ...pr },
+    checks: [], atualizada, g4, g4Novo: g4Novo === undefined ? { falhas, portaoVerdeEm: null } : g4Novo,
+    sensivel: sens, dispensa, mexeNaLinha, motivoDaBase: false, base: "dev", ci: "nao",
+  });
+  // Em todo caso com a falta de rodada, o merge continua fechado: só a ação muda (critério 1b).
+  const fechado = (s) => s.pode === false && s.condicoes.g4 === false && s.condicoes.ci === false
+    && s.falhas.some((f) => f.startsWith("g4: ")) && s.falhas.some((f) => f.startsWith("ci: "));
+  for (const [rotulo, s, acao] of [
+    ["spec não sensível sem rodada", caso(), "reavaliar-codigo"],
+    ["spec não sensível, papel falhou", caso({ falhas: [FALHOU] }), "reavaliar-codigo"],
+    ["spec sensível com a dispensa pedindo a rodada", caso({ sens: sensivel, dispensa: pedeRodada }), "reavaliar-codigo"],
+    ["sem rodada e PR atrás da base", caso({ atualizada: false }), "atualizar"],
+    ["sem rodada e PR em conflito", caso({ pr: { mergeable: "CONFLICTING" } }), "atualizar"],
+    ["dispensa pedindo a rodada e PR atrás da base", caso({ sens: sensivel, dispensa: pedeRodada, atualizada: false }), "atualizar"],
+    ["sem rodada e achado sem tratamento", caso({ falhas: [RODADA, ACHADO] }), "parar"],
+    ["sem rodada e mexeNaLinha", caso({ mexeNaLinha: true }), "parar"],
+    ["spec sensível sem rodada e dispensa negada por outro motivo", caso({ sens: sensivel, dispensa: negada }), "parar"],
+    ["rodada parcial: papel falhou e sem gm:g4 da rodada", caso({ falhas: [FALHOU, SEM_G4] }), "parar"],
+    ["rodada parcial: papel falhou e achado sem tratamento", caso({ falhas: [FALHOU, ACHADO] }), "parar"],
+    ["motivo de rodada desconhecido", caso({ falhas: [`${FALHA_DE_RODADA}motivo inventado`] }), "parar"],
+  ]) afirmar(s.acao === acao && fechado(s), `avaliar: ${rotulo} → ${acao}, com pode, g4 e ci false`);
+
+  // Regra antiga (sem gm:parecer): o Head final velho não é falta de rodada.
+  const antiga = caso({ g4Novo: null, g4: { headFinal: "1111111aaaa", portaoVerdeEm: null, semTratamento: [] } });
+  afirmar(antiga.acao === "parar" && antiga.condicoes.g4 === false && antiga.falhas.some((f) => f.includes("Head final")) && faltaRodadaDeCodigo(null) === false, "avaliar: regra antiga com Head final velho → parar (faltaRodadaDeCodigo false)");
+  // Sem falta de rodada, o `ci` sem Portão local continua duro.
+  const semPortao = caso({ falhas: [] });
+  afirmar(semPortao.acao === "parar" && semPortao.condicoes.g4 === true && semPortao.condicoes.ci === false, "avaliar: g4 verde e Portão local ausente → parar, como antes");
 }
 
 console.log("tratamento.mjs: o formato de rodadas/ (ida e volta)");

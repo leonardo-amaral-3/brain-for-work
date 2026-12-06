@@ -1710,7 +1710,7 @@ console.log("F4a retomada: queda entre o merge da task e a remoção da worktree
   // Um parecer já gravado para o head da unidade: a retomada o registra, sem rodar painel nenhum.
   const head = git(mu.wtUnidade, "rev-parse", "HEAD").trim();
   const rodada = "codigo-abcdefabcdef-20261202T000000";
-  escreverJson(join(mu.checkout, ".git", "esteira", "pareceres", rodada, "revisor.json"), { versao: 1, rodada, papel: "revisor", etapa: "codigo", estado: "ok", head_revisado: head, achados: [] });
+  escreverJson(join(mu.checkout, ".git", "esteira", "pareceres", rodada, "revisor.json"), { versao: 1, rodada, papel: "revisor", etapa: "codigo", estado: "ok", card: `${OWNER}/${REPO}#5`, head_revisado: head, achados: [] });
   await relancar(mu, 5, r1);
   const est = await esperarCondutor(mu, 5);
   const u = unidade(est, 5);
@@ -1972,6 +1972,153 @@ console.log("#177 (critério 7): entregar --merge junta a dev (atualizar) → o 
   afirmar(!(u.avisos || []).length, `(7) a herança não gera aviso de rodada sem alta (${JSON.stringify(u.avisos || [])})`);
   const pai2 = git(u.worktree, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(/\s+/).length === 3;
   afirmar(pai2, "(7) o head entregue é o commit de merge da dev");
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// #200 (critério 7): a reconciliação só aceita rodadas do próprio card. A pasta de pareceres é comum às
+// worktrees do repo; as rodadas são semeadas nela antes da frente, com o head num commit da dev.
+const pastaDePareceres = (mu) => join(mu.checkout, ".git", "esteira", "pareceres");
+function semearRodada(mu, rodada, pareceres) {
+  for (const p of pareceres) escreverJson(join(pastaDePareceres(mu), rodada, `${p.papel}.json`), { versao: 1, rodada, etapa: "codigo", estado: "ok", achados: [], ...p });
+}
+const DESTE_LONGO = `${OWNER}/${REPO}#5`;
+const DESTE_CURTO = `${REPO}#5`;
+const DE_OUTRO = `${OWNER}/${REPO}#9`;
+const textoFora = (n) => `${n} fora (de outro card, sem card ou delta sem base válida)`;
+// `velho` (o head das rodadas antigas) e `tip` estão na dev, ancestrais de toda branch nova; `lado` não.
+function comHistorico(mu) {
+  const velho = git(mu.checkout, "rev-parse", "HEAD").trim();
+  git(mu.checkout, "commit", "-q", "--allow-empty", "-m", "outro card mergeado");
+  git(mu.checkout, "push", "-q", "origin", "dev");
+  const tip = git(mu.checkout, "rev-parse", "HEAD").trim();
+  git(mu.checkout, "checkout", "-q", "-b", "lado");
+  git(mu.checkout, "commit", "-q", "--allow-empty", "-m", "fora da dev");
+  const lado = git(mu.checkout, "rev-parse", "HEAD").trim();
+  git(mu.checkout, "checkout", "-q", "dev");
+  return { velho, tip, lado };
+}
+const logDaFrente = (mu) => readFileSync(join(mu.estadoDir(5), "frente.log"), "utf8");
+const linhasDaReconciliacao = (mu) => logDaFrente(mu).split("\n").filter((l) => l.includes("rodada(s) de parecer já gravada(s)"));
+const nomes = (u) => (u.rodadas || []).map((r) => r.rodada);
+// Para o condutor logo depois da reconciliação (a queda induzida no lançamento da primeira sessão).
+async function soAReconciliacao(mu) {
+  const r = comQueda(mu, "pid:implement", () => mu.iniciar());
+  afirmar(await ate(() => !pidVivo(r.json.pid), 20000, 50), "o condutor caiu logo depois da reconciliação");
+  return { r, u: unidade(lerJson(join(mu.estadoDir(5), "estado.json")), 5) };
+}
+
+console.log("#200 (a)–(f): fora de u.rodadas a rodada de outro card e a sem card; as duas formas do card entram; o log conta uma vez");
+{
+  const mu = mundoSolo({ claude: { duracaoMs: 2500 } });
+  const { velho, lado } = comHistorico(mu);
+  semearRodada(mu, "codigo-aaaaaaaaaaaa-20261201T000000", [{ papel: "revisor", card: DE_OUTRO, head_revisado: velho }]);
+  semearRodada(mu, "codigo-bbbbbbbbbbbb-20261201T000000", [{ papel: "revisor", card: DESTE_CURTO, head_revisado: velho }]);
+  semearRodada(mu, "codigo-cccccccccccc-20261201T000000", [{ papel: "revisor", card: DESTE_LONGO, head_revisado: velho }]);
+  semearRodada(mu, "codigo-dddddddddddd-20261201T000000", [
+    { papel: "arquiteto", head_revisado: velho },
+    { papel: "revisor", card: DESTE_LONGO, head_revisado: velho },
+  ]);
+  semearRodada(mu, "codigo-eeeeeeeeeeee-20261201T000000", [{ papel: "revisor", card: DE_OUTRO, head_revisado: lado }]);
+  const { r, u } = await soAReconciliacao(mu);
+  afirmar(igual(nomes(u), ["codigo-bbbbbbbbbbbb-20261201T000000", "codigo-cccccccccccc-20261201T000000"]), `(a)–(d) só entram as do card, nas duas formas (${nomes(u).join(", ")})`);
+  afirmar(u.rodadas.every((x) => x.base === null && x.etapa === "codigo"), "(b)(c) o registro reconciliado leva base: null na rodada inteira");
+  afirmar(u.foraDoCard === 2, `(e)(f) a contagem fica no estado: a de outro card e a sem card, não a não ancestral (${u.foraDoCard})`);
+  const primeira = linhasDaReconciliacao(mu);
+  afirmar(primeira.length === 1 && primeira[0].endsWith(`2 rodada(s) de parecer já gravada(s) na branch; ${textoFora(2)}`), `(e) o log diz ${textoFora(2)} (${primeira.join(" | ")})`);
+  await relancar(mu, 5, r);
+  const u2 = unidade(await esperarCondutor(mu, 5), 5);
+  afirmar(u2.resultado === "concluida", `a unidade conclui (${u2.motivo || ""})`);
+  afirmar(linhasDaReconciliacao(mu).length === 1, `(e) a segunda reconciliação, sem mudança, não loga de novo (${linhasDaReconciliacao(mu).length})`);
+}
+
+console.log("#200: frente nova cuja única rodada ancestral é de outro card");
+{
+  const mu = mundoSolo();
+  const { velho } = comHistorico(mu);
+  semearRodada(mu, "codigo-aaaaaaaaaaaa-20261201T000000", [{ papel: "revisor", card: DE_OUTRO, head_revisado: velho }]);
+  mu.iniciar();
+  const u = unidade(await esperarCondutor(mu, 5), 5);
+  afirmar(u.resultado === "concluida", `a unidade conclui (${u.motivo || ""})`);
+  const linhas = linhasDaReconciliacao(mu);
+  afirmar(linhas.length === 1 && linhas[0].endsWith(`0 rodada(s) de parecer já gravada(s) na branch; ${textoFora(1)}`), `o log diz ${textoFora(1)} (${linhas.join(" | ")})`);
+  const rodadas = rodadasCodigo(u);
+  afirmar(rodadas.length >= 1 && rodadas[0].etapa === "codigo" && rodadas[0].base === null, `a primeira rodada do card é inteira (${rodadas.map((x) => x.etapa).join(", ")})`);
+  const bases = papeisDoPainel(mu).filter((x) => x.etapa === "codigo").map((x) => x.rangeBase);
+  afirmar(bases.length > 0 && bases.every((b) => b === "origin/dev"), `sem --range: o painel revisou origin/dev..HEAD (${bases.join(", ")})`);
+}
+
+console.log("#200 (g): a delta do card apoiada fora dele sai e soma; a rodada seguinte é inteira");
+{
+  const mu = mundoSolo();
+  const { velho, tip } = comHistorico(mu);
+  const delta = (papel, base) => ({ papel, card: DESTE_LONGO, etapa: "codigo-delta", head_revisado: tip, range: { base, head: "HEAD", base_sha: base } });
+  semearRodada(mu, "codigo-aaaaaaaaaaaa-20261201T000000", [{ papel: "revisor", card: DE_OUTRO, head_revisado: velho }]);
+  // delta do card sobre a rodada de outro card
+  semearRodada(mu, "codigo-delta-111111111111-20261202T000000", [delta("revisor", velho)]);
+  // delta do card sobre uma rodada spec-feature do card (não é de código: não serve de base)
+  semearRodada(mu, "spec-feature-222222222222-20261202T000000", [{ papel: "revisor", card: DESTE_LONGO, etapa: "spec-feature", head_revisado: velho }]);
+  semearRodada(mu, "codigo-delta-333333333333-20261202T000000", [delta("revisor", velho)]);
+  // rodada mista: o primeiro parecer (pela ordem dos arquivos) é `codigo`, o outro `codigo-delta`
+  semearRodada(mu, "codigo-444444444444-20261202T000000", [
+    { papel: "arquiteto", card: DESTE_LONGO, head_revisado: tip },
+    delta("revisor", velho),
+  ]);
+  const { u } = await soAReconciliacao(mu);
+  afirmar(igual(nomes(u), ["spec-feature-222222222222-20261202T000000"]), `(g) as deltas (inclusive a mista) saem; fica a spec-feature (${nomes(u).join(", ")})`);
+  afirmar(u.foraDoCard === 4, `(g) as três deltas cortadas somam com a de outro card (${u.foraDoCard})`);
+  afirmar(linhasDaReconciliacao(mu).some((l) => l.endsWith(textoFora(4))), `(g) o log diz ${textoFora(4)}`);
+}
+{
+  const mu = mundoSolo();
+  const { velho } = comHistorico(mu);
+  semearRodada(mu, "codigo-aaaaaaaaaaaa-20261201T000000", [{ papel: "revisor", card: DE_OUTRO, head_revisado: velho }]);
+  semearRodada(mu, "codigo-delta-111111111111-20261202T000000", [
+    { papel: "revisor", card: DESTE_LONGO, etapa: "codigo-delta", head_revisado: velho, range: { base: velho, head: "HEAD", base_sha: velho } },
+  ]);
+  mu.iniciar();
+  const u = unidade(await esperarCondutor(mu, 5), 5);
+  afirmar(u.resultado === "concluida", `(g) a unidade conclui (${u.motivo || ""})`);
+  const proprias = rodadasCodigo(u);
+  afirmar(proprias.length >= 1 && proprias[0].etapa === "codigo" && !nomes(u).includes("codigo-delta-111111111111-20261202T000000"), `(g) a rodada seguinte do card é inteira, não delta apoiada na cortada (${proprias.map((x) => x.etapa).join(", ")})`);
+  afirmar(papeisDoPainel(mu).filter((x) => x.etapa === "codigo").every((x) => x.rangeBase === "origin/dev"), "(g) …e o painel revisou origin/dev..HEAD");
+}
+{
+  const mu = mundoSolo();
+  const { velho, tip } = comHistorico(mu);
+  semearRodada(mu, "codigo-555555555555-20261201T000000", [
+    { papel: "arquiteto", card: DESTE_LONGO, head_revisado: velho },
+    { papel: "revisor", card: DESTE_LONGO, head_revisado: velho },
+  ]);
+  const maiuscula = velho.toUpperCase();
+  semearRodada(mu, "codigo-delta-666666666666-20261202T000000", [
+    { papel: "revisor", card: DESTE_CURTO, etapa: "codigo-delta", head_revisado: tip, range: { base: maiuscula, head: "HEAD", base_sha: maiuscula } },
+  ]);
+  const { u } = await soAReconciliacao(mu);
+  afirmar(igual(nomes(u), ["codigo-555555555555-20261201T000000", "codigo-delta-666666666666-20261202T000000"]), `(g) a delta cuja base difere só na caixa do head de uma rodada do card que ficou entra (${nomes(u).join(", ")})`);
+  const d = u.rodadas[1];
+  afirmar(d?.etapa === "codigo-delta" && d.base === velho && u.foraDoCard === 0, `(g) o registro da delta leva a base (${d?.base}; fora ${u.foraDoCard})`);
+  afirmar(linhasDaReconciliacao(mu).every((l) => !l.includes(" fora (")), "(g) sem nada fora, o log não fala em fora");
+}
+
+console.log("#200 (h)(i): estado sem rodada nem contagem não loga; cinco rodadas de outros cards");
+{
+  const mu = mundoSolo();
+  const { lado } = comHistorico(mu);
+  semearRodada(mu, "codigo-eeeeeeeeeeee-20261201T000000", [{ papel: "revisor", card: DE_OUTRO, head_revisado: lado }]);
+  const { u } = await soAReconciliacao(mu);
+  afirmar(igual(u.rodadas, []) && (u.foraDoCard ?? 0) === 0, `(h) nada entra nem conta (${JSON.stringify(u.rodadas)}; ${u.foraDoCard})`);
+  afirmar(linhasDaReconciliacao(mu).length === 0, "(h) sem mudança no estado, a reconciliação não loga");
+}
+{
+  const mu = mundoSolo();
+  const { velho, tip } = comHistorico(mu);
+  for (const [k, n] of [[1, 11], [2, 12], [3, 13], [4, 14], [5, 15]]) {
+    semearRodada(mu, `codigo-${String(k).repeat(12)}-20261101T000000`, [{ papel: "revisor", card: `${OWNER}/${REPO}#${n}`, head_revisado: k % 2 ? velho : tip }]);
+  }
+  const { u } = await soAReconciliacao(mu);
+  afirmar(igual(u.rodadas, []) && u.foraDoCard === 5, `(i) as cinco ficam fora (${u.foraDoCard})`);
+  const linhas = linhasDaReconciliacao(mu);
+  afirmar(linhas.length === 1 && linhas[0].endsWith(`0 rodada(s) de parecer já gravada(s) na branch; ${textoFora(5)}`), `(i) o log diz ${textoFora(5)} (${linhas.join(" | ")})`);
 }
 
 console.log("#177 (critério 8): duas voltas com um papel que falha uma vez por rodada → as guardas valem por volta");

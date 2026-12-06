@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Testa scripts/eval-paradas.mjs e plugins/gm/skills/_esteira/lib/paradas.mjs (#198: CA1, CA3, CA4) sem `claude`,
-// `gh` nem rede. Uso: node scripts/eval-paradas-teste.mjs — sai 0 se todos os casos passam, 1 se algum falha.
+// `gh` nem rede; a seção 8 cobre o critério 5 do #200. Uso: node scripts/eval-paradas-teste.mjs — sai 0 se todos os
+// casos passam, 1 se algum falha.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +13,9 @@ const EVAL = join(aqui, "eval-paradas.mjs");
 const CASOS = join(aqui, "fixtures", "eval-paradas", "casos.json");
 const TABELA = join(aqui, "..", "plugins", "gm", "skills", "_comum", "convencoes.md");
 const { medir } = await import(EVAL);
-const { decidirParada, REGRAS } = await import(join(aqui, "..", "plugins", "gm", "skills", "_esteira", "lib", "paradas.mjs"));
+const LIB = join(aqui, "..", "plugins", "gm", "skills", "_esteira", "lib");
+const { decidirParada, REGRAS, regraDoMergeDev, ErroDeEntrada } = await import(join(LIB, "paradas.mjs"));
+const { ACOES } = await import(join(LIB, "merge-dev.mjs"));
 
 let falhas = 0;
 function afirmar(ok, msg) {
@@ -132,6 +135,24 @@ try {
     const chave = (x) => `${x.ponto} ${x.decisao} ${x.caso ?? "—"} ${x.acao}`;
     const cobertas = new Set(casos.map((c) => chave({ ponto: c.entrada.ponto, ...decidirParada(c.entrada) })));
     for (const r of REGRAS) afirmar(cobertas.has(chave(r)), `${r.id} (${chave(r)})`);
+  }
+
+  titulo("8. esperar-ci com regra própria; ação sem item em REGRAS lança (#200, critério 5)");
+  {
+    for (const acao of ACOES) {
+      let id = null;
+      try { id = regraDoMergeDev(acao).id; } catch (erro) { id = `lançou: ${erro.message}`; }
+      afirmar(id === `merge-dev-${acao}`, `regraDoMergeDev("${acao}") → ${id}`);
+    }
+    let erro = null;
+    try { regraDoMergeDev("acao-inventada"); } catch (e) { erro = e; }
+    afirmar(erro instanceof ErroDeEntrada, `regraDoMergeDev("acao-inventada") lança ErroDeEntrada (veio ${erro?.constructor?.name ?? "nada"})`);
+    const d = decidirParada({ ...NAO_SENSIVEL, pr: { ci: "sim", checks: ["pending"] } });
+    afirmar(d.decisao === "segue" && d.acao === "esperar-ci", `CI declarado e checks pendentes → segue, esperar-ci (veio ${d.decisao}, ${d.acao})`);
+    for (const [pr, rotulo] of [[{ ci: "talvez" }, "pr.ci: \"talvez\""], [{ ci: "sim", checks: ["pendng"] }, "pr.checks: [\"pendng\"]"]]) {
+      const r = rodar(["--casos", arquivo([{ id: "x", categoria: "t", entrada: { ...NAO_SENSIVEL, pr }, rotulo: "segue" }])]);
+      afirmar(r.codigo === 2 && r.err.includes("a regra lançou"), `${rotulo} → 2 com 'a regra lançou' (veio ${r.codigo}; ${r.err.trim()})`);
+    }
   }
 } finally {
   rmSync(tmp, { recursive: true, force: true });

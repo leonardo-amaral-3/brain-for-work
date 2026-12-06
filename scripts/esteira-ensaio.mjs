@@ -26,12 +26,14 @@
 // sem rodada nova; E: rodada 2 só com `media`, que vai a um card de follow-up que cita a PR, sem rodada 3. Ali o
 // `entregar --merge` do ensaio publica a cadeia de rodadas e roda o `merge-dev.mjs` de verdade: só mergeia com
 // `pode: true` (o mesmo arquivo faz o papel desse `claude` e do painel falso, por `--ensaio-claude` e pelo
-// `BRAIN_PAINEL_FALSO`). E duas frentes que param de fato (#198): F, a spec sensível que mudou depois da
+// `BRAIN_PAINEL_FALSO`). E três frentes que param de fato (#198, #200): F, a spec sensível que mudou depois da
 // classificação (o `merge-dev.mjs` pede `reavaliar-spec`, a rodada não fecha, e o segundo pedido fecha o `entregar`
 // em `PARADA caso=c`); G, a PR em `CONFLICTING` (o `merge-dev.mjs` pede `atualizar`, a sessão resolve uma vez, e o
-// segundo conflito fecha em `PARADA caso=c`). Nas duas, a parada chega ao condutor, que para a frente com `caso=c` e
-// grava o aviso. O conflito vem de um envoltório do `gh` falso (`--ensaio-gh`), que só muda o `mergeable` do
-// `pr view`.
+// segundo conflito fecha em `PARADA caso=c`); e H (#200), a spec sensível cujo parecer do `seguranca` não chega à PR
+// (o `merge-dev.mjs` pede `reavaliar-codigo`, com `g4` e `pode` `false`, a rodada nova não traz o papel, e o segundo
+// pedido fecha em `PARADA caso=c: o painel de código não fecha: <as falhas pareceres:>`). Nas três, a parada chega ao
+// condutor, que para a frente com `caso=c` e grava o aviso. O conflito e o parecer escondido vêm de um envoltório do
+// `gh` falso (`--ensaio-gh`), que só mexe no `pr view` (o `mergeable`, e os `gm:parecer` de um papel em `comments`).
 // Tudo numa pasta temporária, com CLAUDE_CONFIG_DIR temporário. Nenhum `claude`, `gh`, `codex` ou rede de verdade:
 // a rodada com o `claude` real é do braço direito, depois da F4c (Emenda F4c-3), e fica fora do portão local.
 //
@@ -104,6 +106,8 @@ async function papelPainel() {
 // O `gh` das frentes com conflito do cenário 5 (#198): repassa tudo ao `gh` falso, tal qual (stdin, saídas e código),
 // e no `pr view` de uma PR cujo card tem `conflito: true` em `$FALSO_DIR/ensaio.json` devolve `mergeable:
 // "CONFLICTING"`, como o GitHub depois de a `dev` andar sobre os mesmos arquivos. O `gh` falso não tem conflito.
+// Com `semParecer: "<papel>"` (#200), o `pr view` que traz `comments` (o do `merge-dev.mjs`) perde os `gm:parecer`
+// daquele papel: o parecer que a sessão publicou não chega ao portão, como se a rodada não o tivesse.
 function papelGh() {
   const args = process.argv.slice(3);
   const r = spawnSync(process.execPath, [GH_FALSO, ...args], { stdio: ["inherit", "pipe", "inherit"], encoding: "utf8" });
@@ -114,6 +118,20 @@ function papelGh() {
       const card = /^(?:feat|fix)\/(\d+)-/.exec(p.headRefName ?? "")?.[1];
       const ens = JSON.parse(readFileSync(join(process.env.FALSO_DIR, "ensaio.json"), "utf8"));
       if (card && ens[card]?.conflito === true && p.state === "OPEN") saida = JSON.stringify({ ...p, mergeable: "CONFLICTING" }) + "\n";
+      const papel = card ? ens[card]?.semParecer : undefined;
+      if (typeof papel === "string" && Array.isArray(p.comments)) {
+        const doPapel = (c) => {
+          const corpo = String(c?.body ?? "");
+          if (!corpo.startsWith("<!-- gm:parecer")) return false;
+          try {
+            return JSON.parse(/```json\s*([\s\S]*?)```/.exec(corpo)?.[1] ?? "null")?.papel === papel;
+          } catch {
+            return false;
+          }
+        };
+        const atual = JSON.parse(saida);
+        saida = JSON.stringify({ ...atual, comments: atual.comments.filter((c) => !doPapel(c)) }) + "\n";
+      }
     } catch {
       // saída que não é um JSON de PR (um `--jq`, um `--template`): passa como veio
     }
@@ -248,7 +266,7 @@ async function papelClaude() {
         };
         let v = consultar();
         // Os tetos da passada (#198): cada ação da equipe tem a sua conta; o laço não passa de oito consultas.
-        const vezes = { atualizar: 0, conflito: 0, "reavaliar-spec": 0, "marcar-g5": 0 };
+        const vezes = { atualizar: 0, conflito: 0, "reavaliar-spec": 0, "reavaliar-codigo": 0, "marcar-g5": 0 };
         for (let i = 0; i < 8 && v?.pode !== true; i++) {
           if (v?.acao === "atualizar" && v.condicoes?.mergeavel === false) {
             // Conflito: a sessão o resolve na worktree (aqui não há o que juntar: o conflito é do envoltório do gh).
@@ -268,6 +286,14 @@ async function papelClaude() {
           } else if (v?.acao === "reavaliar-spec") {
             // A rodada da spec que a sessão roda não fecha a dispensa (a spec segue mudada depois da classificação).
             if (++vezes["reavaliar-spec"] > 1) throw new Error("o painel da spec não fecha na versão atual");
+            v = consultar();
+          } else if (v?.acao === "reavaliar-codigo") {
+            // #200: a rodada inteira nova que a sessão roda, aqui, não traz o papel de volta. As falhas `pareceres:`
+            // vêm dentro da do `g4` (`g4: pareceres: …; pareceres: …`), e só elas vão ao motivo.
+            if (++vezes["reavaliar-codigo"] > 1) {
+              const deRodada = (v.falhas || []).filter((f) => f.startsWith("g4: pareceres: ")).map((f) => f.slice("g4: ".length));
+              throw new Error(`o painel de código não fecha: ${deRodada.join("; ")}`);
+            }
             v = consultar();
           } else if (v?.acao === "marcar-g5" && ++vezes["marcar-g5"] === 1) {
             const trecho = /^sensivel: ([^;]*);/.exec(v.notas?.[0] ?? "")?.[1] ?? "sensível";
@@ -414,8 +440,8 @@ function mundo(nome, { cards, claude = {}, ordem = [], arquivos = {}, cenario3 =
   git(checkout, "commit", "-q", "-m", "base");
   git(checkout, "push", "-q", "origin", "dev");
 
-  const comConflito = Object.values(ensaio).some((e) => e?.conflito === true);
-  for (const [exe, alvo] of [["claude", cenario3 ? `${ESTE}" "--ensaio-claude` : CLAUDE_ENSAIO], ["gh", comConflito ? `${ESTE}" "--ensaio-gh` : GH_FALSO], ["npm", NPM_FALSO], ["notificador", NOTIFICADOR_FALSO]]) {
+  const comEnvoltorio = Object.values(ensaio).some((e) => e?.conflito === true || typeof e?.semParecer === "string");
+  for (const [exe, alvo] of [["claude", cenario3 ? `${ESTE}" "--ensaio-claude` : CLAUDE_ENSAIO], ["gh", comEnvoltorio ? `${ESTE}" "--ensaio-gh` : GH_FALSO], ["npm", NPM_FALSO], ["notificador", NOTIFICADOR_FALSO]]) {
     writeFileSync(join(bin, exe), `#!/bin/sh\nexec "${process.execPath}" "${alvo}" "$@"\n`);
     chmodSync(join(bin, exe), 0o755);
   }
@@ -798,7 +824,7 @@ console.log("cenário 4 (#175): toda parada avisa, e o ambiente das worktrees se
   }
 }
 
-console.log("cenário 5: sem trava (#177) — cinco frentes chegam à dev, cada uma pelo motivo que antes a parava, e duas param no teto da passada (#198)");
+console.log("cenário 5: sem trava (#177) — cinco frentes chegam à dev, cada uma pelo motivo que antes a parava, e três param no teto da passada (#198, #200)");
 {
   const umaTask = (n) => [{ nome: "1-a.md", onda: 1, dep: [], toca: [`src/a${n}.txt`] }];
   const soFailClosed = Object.fromEntries(CATEGORIAS.map((c) => [c, ["jev-indisponivel"]]));
@@ -823,6 +849,8 @@ console.log("cenário 5: sem trava (#177) — cinco frentes chegam à dev, cada 
   const F = mundo("sem-trava-f", { cenario3: true, cards: { 16: { slug: "spec-mudou", tasks: umaTask(16), uniao: soFailClosed } }, claude: { duracaoMs: 300 } });
   const G = mundo("sem-trava-g", { cenario3: true, cards: { 17: { slug: "conflito", tasks: umaTask(17) } }, claude: { duracaoMs: 300 }, ensaio: { 17: { conflito: true } } });
   appendFileSync(join(F.checkout, "planning", "16-spec-mudou", "spec.md"), "\nLinha escrita depois da classificação.\n");
+  // #200: H, a spec sensível só por fail-closed (como a A), com o parecer do `seguranca` escondido do `merge-dev.mjs`.
+  const H = mundo("sem-trava-h", { cenario3: true, cards: { 18: { slug: "sem-seguranca", tasks: umaTask(18), uniao: soFailClosed } }, claude: { duracaoMs: 300 }, ensaio: { 18: { semParecer: "seguranca" } } });
 
   // A spec da frente A passou pelo painel da spec (o passo `especificar` faz isso): a rodada `spec-feature` fica nos
   // pareceres locais, com o `seguranca` `ok` e o `sha256_corpo` da versão atual. É o painel.mjs de verdade.
@@ -833,13 +861,20 @@ console.log("cenário 5: sem trava (#177) — cinco frentes chegam à dev, cada 
   git(A.checkout, "add", "-A");
   git(A.checkout, "commit", "-q", "-m", "spec e registros");
   git(A.checkout, "push", "-q", "origin", "dev");
+  // A frente H também passou pelo painel da spec, na versão atual: a dispensa só pede a rodada de código.
+  const specH = join(H.checkout, "planning", "18-sem-seguranca", "spec.md");
+  const rSpecH = spawnSync(process.execPath, [PAINEL, "spec-feature", "--card", `${OWNER}/${REPO}#18`, "--artefato", specH, "--cwd", H.checkout], { cwd: H.checkout, env: H.env, encoding: "utf8" });
+  if (rSpecH.status !== 0) ambiente(`o painel da spec da frente H não rodou (código ${rSpecH.status}): ${(rSpecH.stderr || rSpecH.stdout).trim().slice(0, 300)}`);
+  git(H.checkout, "add", "-A");
+  git(H.checkout, "commit", "-q", "-m", "spec e registros");
+  git(H.checkout, "push", "-q", "origin", "dev");
   for (const mu of [B, C, D, E, F, G]) {
     git(mu.checkout, "add", "-A");
     git(mu.checkout, "commit", "-q", "-m", "registros de sensibilidade");
     git(mu.checkout, "push", "-q", "origin", "dev");
   }
 
-  const frentes = [["A", A, 11], ["B", B, 12], ["C", C, 13], ["D", D, 14], ["E", E, 15], ["F", F, 16], ["G", G, 17]];
+  const frentes = [["A", A, 11], ["B", B, 12], ["C", C, 13], ["D", D, 14], ["E", E, 15], ["F", F, 16], ["G", G, 17], ["H", H, 18]];
   for (const [, mu, n] of frentes) iniciar(mu, n);
   const estados = {};
   for (const [nome, mu, n] of frentes) estados[nome] = await esperar(mu, n, 180000);
@@ -902,12 +937,12 @@ console.log("cenário 5: sem trava (#177) — cinco frentes chegam à dev, cada 
     afirmar(follow.length === 1 && new RegExp(`${rods[1]?.rodada}/revisor-1: card #${follow[0].number}`).test(g4), "E: o achado media da rodada 2 foi tratado como card #<f> no gm:g4");
     afirmar(!(x?.avisos || []).length, `E: sem aviso (a rodada 1 teve alta, o commit depois dela é a correção) (${JSON.stringify(x?.avisos)})`);
   }
-  // F e G (#198): o teto de um `reavaliar-spec` e de um conflito resolvido por passada. A segunda vez fecha o
+  // F e G (#198), H (#200): o teto de um `reavaliar-spec`, de um conflito resolvido e de um `reavaliar-codigo` por passada. A segunda vez fecha o
   // `entregar` em `PARADA caso=c`, que chega ao condutor: a frente para com `caso=c`, sem merge, e o aviso é gravado.
-  const parouNoTeto = (nome, mu, n, acao, motivo) => {
+  const parouNoTeto = (nome, mu, n, acao, motivo, origem = "#198") => {
     const x = u(nome, n);
     const cs = consultas(mu);
-    afirmar(cs.length === 2 && cs.every((c) => c.saida?.acao === acao), `${nome} (#198): o merge-dev.mjs pediu ${acao} duas vezes na mesma passada (${cs.map((c) => c.saida?.acao).join(" → ")})`, JSON.stringify(cs).slice(0, 1500));
+    afirmar(cs.length === 2 && cs.every((c) => c.saida?.acao === acao), `${nome} (${origem}): o merge-dev.mjs pediu ${acao} duas vezes na mesma passada (${cs.map((c) => c.saida?.acao).join(" → ")})`, JSON.stringify(cs).slice(0, 1500));
     afirmar(x?.resultado === "parada" && x.caso === "c" && motivo.test(x.motivo || "") && x.estacao === "ship-merge", `${nome}: o segundo ${acao} fechou o entregar em PARADA caso=c e a frente parou com ele (${x?.resultado} caso=${x?.caso}: ${x?.motivo})`, JSON.stringify(x).slice(0, 1500));
     afirmar(!mu.prs().some((p) => p.state === "MERGED"), `${nome}: nada foi mergeado`);
     const avisos = estados[nome].avisos || [];
@@ -922,6 +957,17 @@ console.log("cenário 5: sem trava (#177) — cinco frentes chegam à dev, cada 
     parouNoTeto("G", G, 17, "atualizar", /segue em conflito com a dev/);
     const s = consultas(G)[0]?.saida ?? {};
     afirmar(s.condicoes?.mergeavel === false && s.condicoes?.atualizada === true, `G: a ação veio do conflito, com a branch em dia com a dev (${JSON.stringify(s.condicoes)})`);
+  }
+  {
+    // #200 (critério 1d): falha fechada de ponta a ponta. O `merge-dev.mjs` real insiste no `reavaliar-codigo` com
+    // `g4` e `pode` `false` (o teto é do passo, e o `entregar` falso o espelha); nada é mergeado.
+    parouNoTeto("H", H, 18, "reavaliar-codigo", /o painel de código não fecha: .*sem parecer de: seguranca/, "#200");
+    const cs = consultas(H);
+    afirmar(cs.every((c) => c.saida?.condicoes?.g4 === false && c.saida.pode === false), `H: g4 e pode false nas duas consultas (${cs.map((c) => `g4=${c.saida?.condicoes?.g4} pode=${c.saida?.pode}`).join(" → ")})`);
+    const s = cs[0]?.saida ?? {};
+    const g4 = (s.falhas || []).find((f) => f.startsWith("g4: ")) ?? "";
+    const deRodada = g4.slice("g4: ".length).split("; ");
+    afirmar(g4 !== "" && deRodada.every((f) => f.startsWith("pareceres: ")) && deRodada.some((f) => f.includes("sem parecer de: seguranca")), `H: a falha do g4 é só de rodada, e cita o seguranca (${g4})`);
   }
   for (const [nome, mu] of frentes) {
     const reg = registroDe(mu, [estados[nome]]);
@@ -950,5 +996,5 @@ if (DEFEITO) {
     process.exit(1);
   }
 }
-console.log(falhas === 0 ? "\ntudo certo: R1, R8, R9 (caso=b, caso=d), o cenário que não para, a emenda pela equipe (CA1 do #174), o aviso e o ambiente (#175), o cenário sem trava (#177) e o teto do reavaliar-spec e do conflito (#198) provados" : `\n${falhas} prova(s) falharam`);
+console.log(falhas === 0 ? "\ntudo certo: R1, R8, R9 (caso=b, caso=d), o cenário que não para, a emenda pela equipe (CA1 do #174), o aviso e o ambiente (#175), o cenário sem trava (#177) e o teto do reavaliar-spec e do conflito (#198) e o do reavaliar-codigo (#200) provados" : `\n${falhas} prova(s) falharam`);
 process.exit(falhas === 0 ? 0 : 1);
