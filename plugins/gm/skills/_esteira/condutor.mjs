@@ -66,7 +66,9 @@
 // marcador `gm:achado-frente` no card de origem); falha vai ao log e ao estado e nunca para a frente. O
 // arquivo `<CLAUDE_HOME>/esteira/sem-despacho` desliga o despacho em todas as frentes da máquina. A frente
 // despachada mergeia na dev pela mesma regra das outras (o `merge-dev.mjs`); os freios são os dois tetos, o
-// `sem-despacho` e a spec sensível, que o `merge-dev.mjs` recusa.
+// `sem-despacho` e o que o `merge-dev.mjs` recusa (spec sensível com `alta` de `seguranca`/`dados`, `Segundo humano`
+// declarado, segundo `reavaliar-*`); a spec sensível dispensada entra na `dev` com o item `[humano]` do G5 e a
+// linha `Dispensa sensível:` no log (#198).
 import { spawn, spawnSync } from "node:child_process";
 import {
   closeSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync,
@@ -78,7 +80,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { lerPasta, validarOndas } from "./lib/ondas.mjs";
 import { gitPadrao, herdaRevisao } from "./lib/pareceres.mjs";
 import { autoresPermitidos, comentarioPermitido } from "./lib/tratamento.mjs";
-import { argsClaude, julgarSaida, linhaResultado, montarPrompt as montarPromptDoPasso, PASSOS_PADRAO, temResultado } from "./lib/despacho.mjs";
+import { argsClaude, julgarSaida, linhaResultado, linhasDoResultado, montarPrompt as montarPromptDoPasso, PASSOS_PADRAO, temResultado } from "./lib/despacho.mjs";
 import { criarVagas, inicioDoProcesso, pastaDeVagas, processoVivo, TETO_PADRAO, tomarTravaDeProcesso } from "./lib/vagas.mjs";
 import {
   carregarEstado, devolverOrcamento, ORCAMENTO_PADRAO, reconciliar, registrarGasto, registrarIntencao, registrarPid, reservarOrcamentoGravando, salvarEstado, VERSAO,
@@ -1249,6 +1251,7 @@ class Condutor {
         return { tipo: "erro", motivo: `sessão excedeu ${this.est.limiteMin} min` };
       }
       const res = this.julgar(id);
+      this.logDispensa(u, id);
       this.reduzirSaida(id);
       return { ...res, cwd };
     } finally {
@@ -1261,6 +1264,16 @@ class Condutor {
   julgar(id) {
     const arq = join(this.dir, `saida-${id}.json`);
     return julgarSaida(existsSync(arq) ? readFileSync(arq, "utf8") : null);
+  }
+
+  // A sessão do `entregar` (estações `ship` e `ship-merge`) que mergeou spec sensível pela dispensa anuncia
+  // `Dispensa sensível: <nota>` antes da linha de despacho; o condutor a deixa no log da frente (#198). Lê a
+  // saída antes do `reduzirSaida`. Evento informativo: não para nem notifica.
+  logDispensa(u, id) {
+    if (!String(id).startsWith(`${u.card}-ship`)) return;
+    const arq = join(this.dir, `saida-${id}.json`);
+    if (!existsSync(arq)) return;
+    for (const linha of linhasDoResultado(readFileSync(arq, "utf8"), "Dispensa sensível:")) log(`#${u.card} ${linha.slice(0, 300)}`);
   }
 
   // Retomada: sessão sem `fim` no estado (task 6). Intenção sem PID (o condutor caiu entre lançar a filha e
@@ -1322,6 +1335,7 @@ class Condutor {
       // Com `stream-json` o arquivo cresce antes do fim: vale só a saída que já traz o resultado.
       if (existsSync(arq) && temResultado(readFileSync(arq, "utf8"))) {
         const res = this.julgar(s.id);
+        this.logDispensa(u, s.id);
         this.reduzirSaida(s.id);
         return { ...res, cwd: s.cwd ?? null };
       }
