@@ -124,7 +124,10 @@ export class VectorIndex {
   }
 }
 
-const LOTE = 32;
+// Lote 8, não 32: o padding até 512 tokens faz o pico de ativações do onnxruntime crescer com o
+// lote, e o arena dele não devolve memória ao sistema (lote 32 deixava o líder em ~3 GB). Medição
+// no comentário do pipeline em embeddings.ts.
+const LOTE = 8;
 
 /**
  * Preenche embeddings dos chunks que ainda não têm. Idempotente e retomável:
