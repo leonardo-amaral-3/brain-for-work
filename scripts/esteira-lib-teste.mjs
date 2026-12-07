@@ -165,12 +165,109 @@ console.log("segundo-humano.mjs: a linha vem só do CLAUDE.md do repo em origin/
   afirmar(!r.ok && r.motivo === `alta do seguranca na spec (${R1}/seguranca-1)`, "alta do seguranca → recusa, com o id");
   r = rodadaDaSpec({ pareceres: [pa(R1, "produto")], card: 5, repo: "o/r", shaCorpo: "c" });
   afirmar(!r.ok, "rodada sem o seguranca → recusa");
-  r = rodadaDaSpec({ pareceres: [pa(R1, "seguranca"), pa(R1, "produto", { achados: [{ id: "p", severidade: "alta" }] })], card: 5, repo: "o/r", shaCorpo: "c" });
-  afirmar(r.ok, "alta de outro papel não decide a dispensa (o tratamento da spec é do passo especificar)");
+  r = rodadaDaSpec({ pareceres: [pa(R1, "seguranca"), pa(R1, "arquiteto", { achados: [{ id: "p", severidade: "alta" }] })], card: 5, repo: "o/r", shaCorpo: "c" });
+  afirmar(r.ok && r.altaPapel === null && r.dados === null, "alta de outro papel (arquiteto) não decide a dispensa (o tratamento da spec é do passo especificar)");
+  // #198: o `alta` do `dados` na rodada da spec também nega, e o retorno diz o estado do `dados`.
+  r = rodadaDaSpec({ pareceres: [pa(R1, "seguranca"), pa(R1, "dados", { achados: [{ id: `${R1}/dados-1`, severidade: "alta" }] })], card: 5, repo: "o/r", shaCorpo: "c" });
+  afirmar(!r.ok && r.alta === `${R1}/dados-1` && r.altaPapel === "dados" && r.motivo === `alta do dados na spec (${R1}/dados-1)`, "alta do dados na spec → recusa, com o papel e o id");
+  r = rodadaDaSpec({ pareceres: [pa(R1, "seguranca", { achados: [{ id: `${R1}/seguranca-1`, severidade: "alta" }] }), pa(R1, "dados", { achados: [{ id: `${R1}/dados-1`, severidade: "alta" }] })], card: 5, repo: "o/r", shaCorpo: "c" });
+  afirmar(r.altaPapel === "seguranca" && r.alta === `${R1}/seguranca-1`, "alta dos dois papéis → o seguranca primeiro");
+  r = rodadaDaSpec({ pareceres: [pa(R1, "seguranca"), pa(R1, "dados")], card: 5, repo: "o/r", shaCorpo: "c" });
+  afirmar(r.ok && r.dados === "ok", "dados ok na rodada → dados: ok");
+  r = rodadaDaSpec({ pareceres: [pa(R1, "seguranca"), pa(R1, "dados", { estado: "falhou" })], card: 5, repo: "o/r", shaCorpo: "c" });
+  afirmar(r.ok && r.dados === "falhou", "dados sem ok na rodada → dados: falhou (o seguranca ok continua valendo)");
+  r = rodadaDaSpec({ pareceres: [], card: 5, repo: "o/r", shaCorpo: "c" });
+  afirmar(!r.ok && r.altaPapel === null && r.dados === null, "sem rodada → altaPapel e dados nulos");
+}
+
+console.log("merge-dev.mjs: motivoDispensavel, exigeDados, temItemG5 e sinaisDoCodigo (#198)");
+{
+  const { altaDeSegurancaDoCard, exigeDados, motivoDispensavel, sinaisDoCodigo, temItemG5 } = await import(pathToFileURL(doPlugin("merge-dev.mjs")).href);
+  for (const [s, esperado, rotulo] of [
+    [{ soFailClosed: true, motivo: "união não vazia: dado" }, true, "fail-closed"],
+    [{ soFailClosed: false, motivo: "união não vazia: deploy" }, true, "termo (união não vazia)"],
+    [{ soFailClosed: false, motivo: "spec mudou depois da classificação" }, false, "spec mudou"],
+    [{ soFailClosed: false, motivo: "sem registro" }, false, "sem registro"],
+    [{ soFailClosed: false, motivo: "registro ilegível" }, false, "registro ilegível"],
+    [{ motivo: "outra coisa" }, false, "qualquer outro texto"],
+    // Emenda 2026-12-05-3: `soFailClosed: true` sozinho não dispensa; o motivo tem de ser `união não vazia`.
+    [{ soFailClosed: true, motivo: "spec mudou depois da classificação" }, false, "soFailClosed com spec mudou"],
+  ]) afirmar(motivoDispensavel(s) === esperado, `motivoDispensavel: ${rotulo} → ${esperado}`);
+
+  const specSem = { pareceres: [{ papel: "seguranca" }] };
+  const specCom = { pareceres: [{ papel: "seguranca" }, { papel: "dados", estado: "falhou" }] };
+  for (const [s, spec, esperado, rotulo] of [
+    [{ soFailClosed: true, motivo: "união não vazia: dado, deploy, migration" }, specSem, false, "fail-closed puro com dado → não exige"],
+    [{ soFailClosed: true, motivo: "união não vazia: deploy" }, specCom, true, "o painel pôs o dados na rodada (qualquer estado) → exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado" }, specSem, true, "termo dado → exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: deploy, migration" }, specSem, true, "termo migration → exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: deploy, precificacao" }, specSem, false, "termo sem dado/migration → não exige"],
+    [{ soFailClosed: false, motivo: "spec mudou depois da classificação" }, null, false, "sem rodada e motivo fora da união → não exige"],
+    // Por categoria (#198, revisor-1 da rodada delta): `dado` só com jev-indisponivel não exige, mesmo com termo em deploy.
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy, migration",
+      motivosPorCategoria: { dado: ["jev-indisponivel"], deploy: ["autor", "jev-indisponivel"], migration: ["jev-indisponivel"] } },
+      specSem, false, "dado/migration só com jev-indisponivel e termo em deploy → não exige"],
+    // Emenda 2026-12-05-3: o critério é o do painel (`MOTIVOS_QUE_LIGAM`): `confianca-baixa` liga a área.
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { dado: ["confianca-baixa", "jev-indisponivel"], deploy: ["autor"] } },
+      specSem, true, "dado com confianca-baixa (e termo em deploy) → exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { dado: ["confianca-baixa"], deploy: ["autor"] } },
+      specSem, true, "dado só com confianca-baixa → exige"],
+    [{ soFailClosed: true, motivo: "união não vazia: dado",
+      motivosPorCategoria: { dado: ["confianca-baixa"] } },
+      specSem, true, "dado só com confianca-baixa e soFailClosed → exige (sem atalho com o objeto)"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { dado: ["jev-indisponivel"], deploy: ["autor"] } },
+      specSem, false, "dado só com jev-indisponivel e autor em deploy → não exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { deploy: ["autor"] } },
+      specSem, true, "motivo cita dado e o objeto não tem a chave → exige (fail-closed)"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado",
+      motivosPorCategoria: { dado: "autor" } },
+      specSem, true, "categoria citada fora de lista → exige (fail-closed)"],
+    // seguranca-1 da rodada delta 235219: o objeto liga `dado` e o motivo não o cita → a união das fontes exige.
+    [{ soFailClosed: false, motivo: "união não vazia: deploy",
+      motivosPorCategoria: { dado: ["autor"], deploy: ["autor"] } },
+      specSem, true, "objeto liga dado que o motivo não cita → exige (união das fontes)"],
+    [{ soFailClosed: false, motivo: "união não vazia: deploy",
+      motivosPorCategoria: { dado: ["jev-indisponivel"], deploy: ["autor"] } },
+      specSem, false, "objeto traz dado só com jev-indisponivel, fora do motivo → não exige"],
+    [{ soFailClosed: true, motivo: "união não vazia: dado, migration" }, specSem, false, "sem o objeto: soFailClosed → não exige (registro antigo)"],
+    [{ soFailClosed: false, motivo: "união não vazia: migration" }, specSem, true, "sem o objeto: lista cita migration → exige (registro antigo)"],
+    [{ soFailClosed: false, motivo: "união não vazia: dado, deploy",
+      motivosPorCategoria: { dado: ["autor", "jev-indisponivel"], deploy: ["jev-indisponivel"] } },
+      specSem, true, "autor em dado → exige"],
+    [{ soFailClosed: false, motivo: "união não vazia: deploy, migration",
+      motivosPorCategoria: { deploy: ["jev-indisponivel"], migration: ["jev-sim"] } },
+      specSem, true, "jev-sim em migration → exige"],
+  ]) afirmar(exigeDados({ sensivel: s, spec }) === esperado, `exigeDados: ${rotulo}`);
+
+  const item = "- [ ] [humano] Spec sensível mergeada na dev sem segundo humano (só por fail-closed): conferir";
+  afirmar(temItemG5(`x\n## Validação em dev\n- [ ] outro\n${item}\n## Contexto para revisão\n`), "temItemG5: item na seção → true");
+  afirmar(temItemG5(`## Validação em dev\r\n- [x] [humano] Spec sensível mergeada na dev sem segundo humano (deploy): ok\r\n`), "temItemG5: marcado e com CRLF → true");
+  afirmar(!temItemG5(`## Validação em dev\n- [ ] outro\n## Contexto para revisão\n${item}\n`), "temItemG5: item fora da seção → false");
+  afirmar(!temItemG5(`## Validação em dev\n- [ ] [humano] Spec sensível mergeada na dev sem segundo humanoX\n`), "temItemG5: texto que só começa igual → false");
+  afirmar(!temItemG5(undefined) && !temItemG5(""), "temItemG5: sem corpo → false");
+
+  // `sinaisDoCodigo` é o cálculo que estava em `avaliarPortaoNovo`, movido sem mudança: mesmo resultado.
+  const antes = ({ elos, pareceres, locais, card }) => ({
+    altaDeSegurancaNoCodigo: altaDeSegurancaDoCard({ elos, pareceres, card, locais }),
+    eloSemSeguranca: elos.map((e) => e.rodada).find((r) => !pareceres.some((p) => p.rodada === r && p.papel === "seguranca" && p.estado === "ok")) ?? null,
+  });
+  const pc = (rodada, papel, estado = "ok", achados = []) => ({ rodada, papel, estado, etapa: "codigo", achados });
+  const alta = { id: "c1/seguranca-1", severidade: "alta" };
+  for (const [rotulo, args] of [
+    ["sem elos", { elos: [], pareceres: [], locais: [], card: null }],
+    ["elo limpo", { elos: [{ rodada: "c1" }], pareceres: [pc("c1", "seguranca")], locais: [], card: null }],
+    ["elo sem seguranca ok", { elos: [{ rodada: "c1" }, { rodada: "c2" }], pareceres: [pc("c1", "seguranca"), pc("c2", "seguranca", "falhou")], locais: [], card: null }],
+    ["alta publicado", { elos: [{ rodada: "c1" }], pareceres: [pc("c1", "seguranca", "ok", [alta])], locais: [], card: null }],
+    ["alta local do card", { elos: [{ rodada: "c1" }], pareceres: [pc("c1", "seguranca")], locais: [{ ...pc("c0", "seguranca", "ok", [alta]), card: "o/r#5" }], card: { numero: 5, repo: "o/r" } }],
+  ]) afirmar(JSON.stringify(sinaisDoCodigo(args)) === JSON.stringify(antes(args)), `sinaisDoCodigo = o cálculo de antes: ${rotulo}`);
 }
 
 // #177, critérios 3, 4 e 7: herança de head, cadeia de rodadas delta e o formato de `rodadas/`.
-const { escolherRodada, gitPadrao, herdaRevisao } = await import(pathToFileURL(doPlugin("pareceres.mjs")).href);
+const { MOTIVOS_DE_RODADA, ehMotivoDeRodada, escolherRodada, gitPadrao, herdaRevisao } = await import(pathToFileURL(doPlugin("pareceres.mjs")).href);
 const { avaliarQa } = await import(pathToFileURL(doPlugin("qa-evidencia.mjs")).href);
 const { caminhoDaRodada, lerRodadaArquivada, pastaDeRodadas, rodadaDoArquivo } = await import(pathToFileURL(doPlugin("tratamento.mjs")).href);
 
@@ -312,6 +409,99 @@ console.log("pareceres.mjs: escolherRodada com cadeia de rodadas delta");
   afirmar(r.ok && r.cadeia.map((e) => e.rodada).join() === INT, "rodada inteira, sem base: como hoje, cadeia só com ela");
 }
 
+console.log("pareceres.mjs: ehMotivoDeRodada, a lista fechada dos motivos de falta de rodada (#200)");
+{
+  const [X, HEAD] = ["1111111aaaaaaa", "3333333ccccccc"];
+  const papeis = ["revisor", "arquiteto"];
+  const p = (rodada, papel, head, extra = {}) => ({
+    rodada, id_parecer: `${rodada}/${papel}`, papel, etapa: rodada.startsWith("codigo-delta") ? "codigo-delta" : "codigo",
+    head_revisado: head, estado: "ok", achados: [], divergencias: [], ...extra,
+  });
+  const rodadaDe = (rodada, head, base_sha) => papeis.map((papel) => p(rodada, papel, head, base_sha ? { range: { base: "x", head: "HEAD", base_sha } } : {}));
+  const INT = "codigo-aaaaaaaaaaaa-20261205T100000";
+  const D1 = "codigo-delta-bbbbbbbbbbbb-20261205T110000";
+  const escolher = (pareceres, extra = {}) => escolherRodada({ pareceres, papeis, head: HEAD, ehAncestral: () => true, diffVazio: () => false, base: "origin/dev", ...extra });
+  const longa = [...rodadaDe(INT, "0000000000a000")];
+  for (let i = 0; i < 10; i++) {
+    const de = `0000000000a${String(i).padStart(3, "0")}`;
+    const ate = i === 9 ? HEAD : `0000000000a${String(i + 1).padStart(3, "0")}`;
+    longa.push(...rodadaDe(`codigo-delta-${String(i).padStart(12, "0")}-20261205T13${String(i).padStart(2, "0")}00`, ate, de));
+  }
+  // Um cenário por motivo, na ordem de MOTIVOS_DE_RODADA: o motivo vem de escolherRodada, nunca escrito à mão.
+  const cenarios = [
+    ["nenhum parecer", escolher([])],
+    ["parecer só de outro head, não ancestral nem de diff vazio", escolher(rodadaDe(INT, X), { ehAncestral: () => false })],
+    ["papel faltando", escolher([p(INT, "revisor", HEAD)])],
+    ["papel falhou", escolher([p(INT, "revisor", HEAD), p(INT, "arquiteto", HEAD, { estado: "falhou" })])],
+    ["delta sem base", escolher([...rodadaDe(INT, X), ...rodadaDe(D1, HEAD, X)], { base: null })],
+    ["delta sem cadeia", escolher(rodadaDe(D1, HEAD, X))],
+    ["cadeia de delta com mais de 10 elos", escolher(longa)],
+  ];
+  afirmar(MOTIVOS_DE_RODADA.length === 7 && cenarios.length === 7, "sete motivos na lista, sete cenários");
+  cenarios.forEach(([nome, r], i) => {
+    afirmar(!r.ok && r.motivos.length === 1 && ehMotivoDeRodada(r.motivos[0]) && MOTIVOS_DE_RODADA[i].test(r.motivos[0]), `${nome}: "${r.motivos[0]}" está na lista (motivo ${i + 1})`);
+  });
+  for (const m of ["motivo inventado", "achado sem tratamento válido: x", "nenhum parecer da etapa spec-feature", "pareceres: nenhum parecer da etapa codigo", null, undefined, 7]) {
+    afirmar(ehMotivoDeRodada(m) === false, `fora da lista: ${JSON.stringify(m) ?? String(m)}`);
+  }
+}
+
+console.log("merge-dev.mjs: faltaRodadaDeCodigo e avaliar com a falha do g4 só de rodada (#200)");
+{
+  const { FALHA_DE_RODADA, avaliar, faltaRodadaDeCodigo } = await import(pathToFileURL(doPlugin("merge-dev.mjs")).href);
+  const RODADA = `${FALHA_DE_RODADA}nenhum parecer da etapa codigo`;
+  const FALHOU = `${FALHA_DE_RODADA}parecer falhou (não vale como sem achados): seguranca`;
+  const ACHADO = "achado sem tratamento válido: codigo-aaaaaaaaaaaa-20261205T100000/revisor-1";
+  const SEM_G4 = "não há gm:g4 rodada=codigo-aaaaaaaaaaaa-20261205T100000 de autor permitido";
+  afirmar(FALHA_DE_RODADA === "pareceres: ", "FALHA_DE_RODADA é o prefixo de sempre");
+  for (const [g, esperado, rotulo] of [
+    [null, false, "null"],
+    [{ falhas: [] }, false, "falhas: []"],
+    [{ falhas: "x" }, false, "falhas que não é lista"],
+    [{ falhas: [RODADA] }, true, "só pareceres: <motivo da lista>"],
+    [{ falhas: [RODADA, FALHOU] }, true, "dois motivos da lista"],
+    [{ falhas: [`${FALHA_DE_RODADA}motivo inventado`] }, false, "pareceres: motivo inventado"],
+    [{ falhas: [`${FALHA_DE_RODADA}nenhum parecer da etapa spec-feature`] }, false, "pareceres: motivo de outra etapa"],
+    [{ falhas: ["nenhum parecer da etapa codigo"] }, false, "motivo da lista sem o prefixo"],
+    [{ falhas: [RODADA, ACHADO] }, false, "misto: rodada e achado sem tratamento"],
+  ]) afirmar(faltaRodadaDeCodigo(g) === esperado, `faltaRodadaDeCodigo: ${rotulo} → ${esperado}`);
+
+  const HEAD = "3333333ccccccccccccccccccccccccccccccccc";
+  const naoSensivel = { sensivel: false, motivo: "união vazia" };
+  const sensivel = { sensivel: true, motivo: "união não vazia: dado", soFailClosed: true };
+  const pedeRodada = { ok: false, nota: null, motivo: "sem rodada do painel de código no head", reavaliar: "codigo" };
+  const negada = { ok: false, nota: null, motivo: "PR fora da base (a spec traz Motivo da base)", reavaliar: null };
+  const caso = ({ falhas = [RODADA], pr = {}, atualizada = true, sens = naoSensivel, dispensa = null, mexeNaLinha = false, g4Novo, g4 = null } = {}) => avaliar({
+    pr: { state: "OPEN", baseRefName: "dev", mergeable: "MERGEABLE", headRefOid: HEAD, body: "", ...pr },
+    checks: [], atualizada, g4, g4Novo: g4Novo === undefined ? { falhas, portaoVerdeEm: null } : g4Novo,
+    sensivel: sens, dispensa, mexeNaLinha, motivoDaBase: false, base: "dev", ci: "nao",
+  });
+  // Em todo caso com a falta de rodada, o merge continua fechado: só a ação muda (critério 1b).
+  const fechado = (s) => s.pode === false && s.condicoes.g4 === false && s.condicoes.ci === false
+    && s.falhas.some((f) => f.startsWith("g4: ")) && s.falhas.some((f) => f.startsWith("ci: "));
+  for (const [rotulo, s, acao] of [
+    ["spec não sensível sem rodada", caso(), "reavaliar-codigo"],
+    ["spec não sensível, papel falhou", caso({ falhas: [FALHOU] }), "reavaliar-codigo"],
+    ["spec sensível com a dispensa pedindo a rodada", caso({ sens: sensivel, dispensa: pedeRodada }), "reavaliar-codigo"],
+    ["sem rodada e PR atrás da base", caso({ atualizada: false }), "atualizar"],
+    ["sem rodada e PR em conflito", caso({ pr: { mergeable: "CONFLICTING" } }), "atualizar"],
+    ["dispensa pedindo a rodada e PR atrás da base", caso({ sens: sensivel, dispensa: pedeRodada, atualizada: false }), "atualizar"],
+    ["sem rodada e achado sem tratamento", caso({ falhas: [RODADA, ACHADO] }), "parar"],
+    ["sem rodada e mexeNaLinha", caso({ mexeNaLinha: true }), "parar"],
+    ["spec sensível sem rodada e dispensa negada por outro motivo", caso({ sens: sensivel, dispensa: negada }), "parar"],
+    ["rodada parcial: papel falhou e sem gm:g4 da rodada", caso({ falhas: [FALHOU, SEM_G4] }), "parar"],
+    ["rodada parcial: papel falhou e achado sem tratamento", caso({ falhas: [FALHOU, ACHADO] }), "parar"],
+    ["motivo de rodada desconhecido", caso({ falhas: [`${FALHA_DE_RODADA}motivo inventado`] }), "parar"],
+  ]) afirmar(s.acao === acao && fechado(s), `avaliar: ${rotulo} → ${acao}, com pode, g4 e ci false`);
+
+  // Regra antiga (sem gm:parecer): o Head final velho não é falta de rodada.
+  const antiga = caso({ g4Novo: null, g4: { headFinal: "1111111aaaa", portaoVerdeEm: null, semTratamento: [] } });
+  afirmar(antiga.acao === "parar" && antiga.condicoes.g4 === false && antiga.falhas.some((f) => f.includes("Head final")) && faltaRodadaDeCodigo(null) === false, "avaliar: regra antiga com Head final velho → parar (faltaRodadaDeCodigo false)");
+  // Sem falta de rodada, o `ci` sem Portão local continua duro.
+  const semPortao = caso({ falhas: [] });
+  afirmar(semPortao.acao === "parar" && semPortao.condicoes.g4 === true && semPortao.condicoes.ci === false, "avaliar: g4 verde e Portão local ausente → parar, como antes");
+}
+
 console.log("tratamento.mjs: o formato de rodadas/ (ida e volta)");
 {
   const dir = mkdtempSync(join(tmpdir(), "rodadas-"));
@@ -335,6 +525,73 @@ console.log("tratamento.mjs: o formato de rodadas/ (ida e volta)");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+console.log("sem-caminho.mjs: caminho de máquina fora do que vai para o GitHub (#193)");
+{
+  const { ROTULO_CAMINHO, PADROES_CAMINHO, caminhosDeMaquina, semCaminhos, caminhoPublicavel, parecerPublicavel } = await import(pathToFileURL(doPlugin("sem-caminho.mjs")).href);
+  afirmar(PADROES_CAMINHO.map(([n]) => n).join(" ") === "/home/ /Users/ C:/Users/ ~/ /tmp/claude- /root/" && PADROES_CAMINHO.every(([, re]) => re.flags.includes("g")), "seis padrões, nesta ordem, todos /g");
+  const casam = [
+    ["/home/x", "/home/"], ["/var/home/x", "/home/"], ["file:///home/x", "/home/"], ["cwd:/home/x", "/home/"],
+    ["/Users/x", "/Users/"], ["/users/x", "/Users/"], ["/mnt/c/Users/x", "/Users/"],
+    ["C:\\Users\\x", "C:/Users/"], ["c:\\users\\x", "C:/Users/"], ["C:\\\\Users\\\\x", "C:/Users/"], ["C:/Users/x", "C:/Users/"],
+    ["~/x", "~/"], ["/tmp/claude-1000/x", "/tmp/claude-"], ["/private/tmp/claude-501/x", "/tmp/claude-"], ["/root/x", "/root/"],
+    ["http://localhost:8080/?f=/home/fulano/x", "/home/"], ["https://github.com/o/r?f=/home/fulano/x", "/home/"],
+    // Caminho colado na URL, sem espaço (achado revisor-1 / seguranca-1 da rodada código do #193).
+    ["https://exemplo.com,/home/fulano/x", "/home/"], ["|https://github.com/o/r/pull/1|/home/fulano/x|", "/home/"],
+    ["https://github.com/o/r;/home/fulano/x", "/home/"], ["https://github.com/o/r:/home/fulano/x", "/home/"],
+    ["https:///home/fulano/x", "/home/"],
+  ];
+  for (const [texto, nome] of casam) {
+    // Duas vezes: a RegExp /g não pode guardar estado entre chamadas.
+    const a = caminhosDeMaquina(`ver ${texto} aqui`);
+    const b = caminhosDeMaquina(`ver ${texto} aqui`);
+    // `C:/Users/x` casa também `/Users/` (o `:` não barra o lookbehind): basta o padrão esperado estar entre os nomes.
+    afirmar(a.includes(nome) && a.join() === b.join(), `casa ${texto} → [${a.join()}]`);
+    const limpo = semCaminhos(`ver ${texto} aqui`);
+    afirmar(limpo.includes(ROTULO_CAMINHO) && caminhosDeMaquina(limpo).length === 0 && !/fulano|Users|users|home|claude-|root/.test(limpo), `semCaminhos troca ${texto} → ${limpo}`);
+  }
+  const naoCasam = ["https://github.com/home/x", "https://github.com:443/home/x", "https://exemplo.com/a,b/home/x", "github.com/home/x", "planning/193-x/spec.md", "plugins/gm/x.mjs", "src/root/x", "a~/b", "o padrão `/home/` citado"];
+  for (const texto of naoCasam) {
+    afirmar(caminhosDeMaquina(texto).length === 0 && semCaminhos(texto) === texto, `não casa nem troca: ${texto}`);
+  }
+  afirmar(caminhosDeMaquina("").length === 0 && caminhosDeMaquina("/home/x e ~/y e /home/z").join() === "/home/,~/", "vazio → []; nomes sem repetição, na ordem dos padrões");
+  const misto = "ver https://github.com/home/x e /home/fulano/x.md";
+  afirmar(semCaminhos(misto) === `ver https://github.com/home/x e ${ROTULO_CAMINHO}`, "semCaminhos mantém a URL pública e troca o resto");
+  afirmar(semCaminhos("a /home/x b", "$&-[X]") === "a $&-[X] b", "rótulo é literal (sem $& do replace)");
+  afirmar(!caminhosDeMaquina("C:\\Users\\fulano\\x").some((n) => n.includes("fulano")), "devolve o nome do padrão, nunca o trecho casado");
+
+  // caminhoPublicavel: os quatro ramos.
+  afirmar(caminhoPublicavel("/home/fulano/ws/planning/193-x/spec.md") === "planning/193-x/spec.md" && caminhoPublicavel("planning/193-x/spec.md") === "planning/193-x/spec.md", "planning/: o que vem depois do planning/");
+  afirmar(caminhoPublicavel("/home/fulano/planning/a/planning/193-x/spec.md") === "planning/193-x/spec.md", "dois planning/ no caminho: fica o último");
+  afirmar(caminhoPublicavel("C:\\Users\\fulano\\ws\\planning\\193-x\\spec.md") === "planning/193-x/spec.md", "barra invertida normalizada antes do planning/");
+  afirmar(caminhoPublicavel("/tmp/x/spec.md") === "spec.md" && caminhoPublicavel("~/x/spec.md") === "spec.md" && caminhoPublicavel("C:/x/spec.md") === "spec.md" && caminhoPublicavel("../x/spec.md") === "spec.md", "absoluto (/, ~, X:/) ou ../ sem planning/: só o nome");
+  afirmar(caminhoPublicavel("docs/x.md") === "docs/x.md", "relativo comum: como veio");
+
+  // parecerPublicavel: (a)–(d), sem mutar a entrada.
+  const art = "/home/fulano/ws/planning/193-x/spec.md";
+  const raizWt = "/srv/obra/ws-193";
+  const p = {
+    id_parecer: "r-1/seguranca",
+    artefato: { caminho: art, sha256: "a".repeat(64), sha256_corpo: "b".repeat(64) },
+    achados: [
+      { titulo: `abre ${art}`, onde: "/home/fulano/ws/planning/193-x/tasks/1.md:3", evidencia: [`${raizWt}/plugins/gm/x.mjs:9`, "cita /home/outra/coisa"] },
+    ],
+    resumo: "ok",
+  };
+  const antes = JSON.stringify(p);
+  const q = parecerPublicavel(p, { raizes: ["/srv/obra", raizWt, ""] });
+  afirmar(JSON.stringify(p) === antes, "parecerPublicavel não muta a entrada");
+  afirmar(q.artefato.caminho === "planning/193-x/spec.md" && q.artefato.sha256 === p.artefato.sha256 && q.artefato.sha256_corpo === p.artefato.sha256_corpo, "artefato.caminho publicável; sha256 e sha256_corpo iguais");
+  afirmar(q.achados[0].titulo === "abre planning/193-x/spec.md", "(a) o caminho do artefato vira o publicável");
+  afirmar(q.achados[0].onde === "planning/193-x/tasks/1.md:3", "(b) a pasta do artefato vira a pasta do publicável");
+  afirmar(q.achados[0].evidencia[0] === "plugins/gm/x.mjs:9", "(c) a raiz da worktree sai (a mais longa primeiro)");
+  afirmar(q.achados[0].evidencia[1] === `cita ${ROTULO_CAMINHO}`, "(d) o que sobra vira rótulo");
+  afirmar(caminhosDeMaquina(JSON.stringify(q)).length === 0 && Object.keys(q).join() === Object.keys(p).join(), "nenhum caminho sobra no JSON; chaves intocadas");
+  const soNome = parecerPublicavel({ artefato: { caminho: "/tmp/x/spec.md", sha256: "c" }, achados: [{ t: "ver /tmp/x/notas.md" }] });
+  afirmar(soNome.artefato.caminho === "spec.md" && soNome.achados[0].t === "ver notas.md", "(b) publicável só com o nome: a pasta sai inteira");
+  const rel = parecerPublicavel({ artefato: { caminho: "planning/1-x/spec.md" }, achados: ["ok"] });
+  afirmar(rel.artefato.caminho === "planning/1-x/spec.md" && rel.achados[0] === "ok", "artefato já relativo: nada muda");
 }
 
 console.log(falhas === 0 ? "\ntudo certo" : `\n${falhas} falha(s)`);

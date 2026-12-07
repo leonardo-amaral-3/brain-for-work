@@ -66,7 +66,9 @@
 // marcador `gm:achado-frente` no card de origem); falha vai ao log e ao estado e nunca para a frente. O
 // arquivo `<CLAUDE_HOME>/esteira/sem-despacho` desliga o despacho em todas as frentes da máquina. A frente
 // despachada mergeia na dev pela mesma regra das outras (o `merge-dev.mjs`); os freios são os dois tetos, o
-// `sem-despacho` e a spec sensível, que o `merge-dev.mjs` recusa.
+// `sem-despacho` e o que o `merge-dev.mjs` recusa (spec sensível com `alta` de `seguranca`/`dados`, `Segundo humano`
+// declarado, segundo `reavaliar-*`); a spec sensível dispensada entra na `dev` com o item `[humano]` do G5 e a
+// linha `Dispensa sensível:` no log (#198).
 import { spawn, spawnSync } from "node:child_process";
 import {
   closeSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync,
@@ -76,9 +78,10 @@ import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { lerPasta, validarOndas } from "./lib/ondas.mjs";
-import { gitPadrao, herdaRevisao } from "./lib/pareceres.mjs";
+import { baseDaDelta, ehDelta, gitPadrao, herdaRevisao, mesmoSha } from "./lib/pareceres.mjs";
+import { mesmoCard } from "./lib/segundo-humano.mjs";
 import { autoresPermitidos, comentarioPermitido } from "./lib/tratamento.mjs";
-import { argsClaude, julgarSaida, linhaResultado, montarPrompt as montarPromptDoPasso, PASSOS_PADRAO, temResultado } from "./lib/despacho.mjs";
+import { argsClaude, julgarSaida, linhaResultado, linhasDoResultado, montarPrompt as montarPromptDoPasso, PASSOS_PADRAO, temResultado } from "./lib/despacho.mjs";
 import { criarVagas, inicioDoProcesso, pastaDeVagas, processoVivo, TETO_PADRAO, tomarTravaDeProcesso } from "./lib/vagas.mjs";
 import {
   carregarEstado, devolverOrcamento, ORCAMENTO_PADRAO, reconciliar, registrarGasto, registrarIntencao, registrarPid, reservarOrcamentoGravando, salvarEstado, VERSAO,
@@ -86,6 +89,7 @@ import {
 import { entrega as entregaDoAviso, gravarAviso, marcarEntregue, marcarExpirado, notificar, pendentes, textoDoAviso } from "./lib/aviso.mjs";
 import { proverDependencias } from "./lib/ambiente.mjs";
 import { lugarDasSpecs } from "./lib/lugar-specs.mjs";
+import { semCaminhos } from "./lib/sem-caminho.mjs";
 
 // Estação do condutor → passo do protocolo. `ship-merge` é o `entregar` com `--merge` no argumento.
 const PASSO_DA_ESTACAO = Object.freeze({
@@ -159,11 +163,11 @@ const rodadaOk = (r) => Object.values(r?.papeis || {}).length > 0 && Object.valu
 // Teto de voltas do `entregar` para o `implementar` por unidade (#177, critério 8); a seguinte para com caso=c.
 const VOLTAS_IMPLEMENTAR = 2;
 const argRodada = (r) => (r === SEM_PAINEL ? "" : ` rodada=${r}`);
-// O que vai para comentário em repo público vem de sessão (que pode ecoar texto de card): sem menção que
-// notifique alguém e sem linha sem fim.
+// O que vai para comentário em repo público vem de sessão (que pode ecoar texto de card): sem caminho de máquina
+// (#193), sem menção que notifique alguém e sem linha sem fim. O corte vem por último.
 const LINHA_MAX = 600;
-const saneado = (l) => {
-  const t = String(l).replace(/@(?=[\w-])/g, "@\u200b");
+export const saneado = (l) => {
+  const t = semCaminhos(String(l)).replace(/@(?=[\w-])/g, "@\u200b");
   return t.length > LINHA_MAX ? `${t.slice(0, LINHA_MAX)}… (cortado)` : t;
 };
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -638,10 +642,15 @@ class Condutor {
   // `lib/lugar-specs.mjs` do passo especificar): declarada fora do checkout → só `<raiz>/<n>-*/spec.md`, e a spec
   // nunca vai para a branch; declarada dentro → a busca de sempre com o prefixo dela no lugar de `planning/`; sem a
   // linha → origin/<base> (git ls-tree), checkout/planning, <workspace>/planning.
+  // Atenção: a busca pode gravar. Com `est.spec` na cópia de <dir>/spec e a raiz declarada fora do checkout, o
+  // specNaRaizDeclarada leva a pasta para a raiz quando ela ainda não está lá (#201); é a única escrita daqui.
   localizarSpec(n) {
     const { checkout, workspace, base } = this.est;
     const dePasta = (caminho) => ({ caminho, pasta: basename(dirname(caminho)) });
-    if (this.est.spec && existsSync(this.est.spec)) return { ...dePasta(this.est.spec), planejamento: this.planejamentoDe(this.est.spec) };
+    if (this.est.spec && existsSync(this.est.spec)) {
+      const caminho = this.specNaRaizDeclarada(n, this.est.spec) ?? this.est.spec;
+      return { ...dePasta(caminho), planejamento: this.planejamentoDe(caminho) };
+    }
 
     const lugar = (this.lugar = this.lerLugarDasSpecs());
     if (lugar.rel === null) {
@@ -661,6 +670,43 @@ class Condutor {
     const emWs = achar(join(workspace, "planning"), n);
     if (emWs) return { ...dePasta(emWs), planejamento: "workspace" };
     return null;
+  }
+  // #201: a cópia que o estacaoSpec deixou em <dir>/spec numa rodada anterior à linha `Specs` não vale mais quando a
+  // raiz declarada fica fora do checkout: é lá que o passo planejar escreve as tasks, e o pastaTasks as procura ao
+  // lado da spec. A frente passa a ler a spec da raiz: a pasta de mesmo nome (ou outra `<n>-*` que já esteja lá) e,
+  // sem nenhuma, a cópia é levada para lá (sem sobrescrever nada): esta função GRAVA na raiz declarada, que costuma
+  // ser outro repo ou pasta privada, e o log registra origem e destino. Qualquer outro caminho volta `null`.
+  specNaRaizDeclarada(n, caminho) {
+    if (!resolve(caminho).startsWith(resolve(join(this.dir, "spec")) + sep)) return null;
+    this.lugar ??= this.lerLugarDasSpecs();
+    if (this.lugar.rel !== null) return null;
+    const pasta = basename(dirname(caminho));
+    const mesma = join(this.lugar.raiz, pasta, "spec.md");
+    const trocar = (spec) => {
+      log(`spec da frente trocada da cópia em ${dirname(caminho)} pela da raiz declarada (${spec})`);
+      return spec;
+    };
+    if (existsSync(mesma)) return trocar(mesma);
+    const outra = achar(this.lugar.raiz, n);
+    if (outra) return trocar(outra);
+    const destino = join(this.lugar.raiz, pasta);
+    // Falha de disco (EACCES, ENOSPC, raiz montada e ausente) para a unidade raiz com caso c, como a linha `Specs` sem
+    // resolução, e não vira erro do condutor. A mensagem leva só a pasta e o código do erro: ela vai para o card.
+    // A cópia vai primeiro para uma pasta irmã e entra com um rename (atômico no mesmo disco): um processo morto no
+    // meio não deixa `<raiz>/<pasta>/spec.md` sem o resto, o que a retomada tomaria por pasta completa.
+    const tmp = join(this.lugar.raiz, `.${pasta}.copia-${process.pid}`);
+    try {
+      rmSync(tmp, { recursive: true, force: true });
+      cpSync(dirname(caminho), tmp, { recursive: true, force: false, errorOnExist: false });
+      renameSync(tmp, destino);
+    } catch (e) {
+      rmSync(tmp, { recursive: true, force: true });
+      // A mensagem do Node costuma trazer o caminho absoluto da raiz: ela fica só no log local.
+      log(`falha ao levar a spec ${pasta} para a raiz declarada: ${e.message}`);
+      throw new Parada(`não levei a spec ${pasta} da cópia em <estado>/spec para a raiz Specs declarada: ${e.code ?? e.name ?? "erro"}`, "c");
+    }
+    log(`spec da frente levada de ${dirname(caminho)} para a raiz declarada (${destino})`);
+    return mesma;
   }
   // `{ declarada, raiz, rel }`: `rel` é o prefixo (posix) da raiz dentro do checkout, `null` quando ela fica fora.
   // O CLAUDE.md do repo é o de origin/<base>, e não o do checkout principal (que pode estar noutra branch).
@@ -1206,6 +1252,7 @@ class Condutor {
         return { tipo: "erro", motivo: `sessão excedeu ${this.est.limiteMin} min` };
       }
       const res = this.julgar(id);
+      this.logDispensa(u, id);
       this.reduzirSaida(id);
       return { ...res, cwd };
     } finally {
@@ -1218,6 +1265,16 @@ class Condutor {
   julgar(id) {
     const arq = join(this.dir, `saida-${id}.json`);
     return julgarSaida(existsSync(arq) ? readFileSync(arq, "utf8") : null);
+  }
+
+  // A sessão do `entregar` (estações `ship` e `ship-merge`) que mergeou spec sensível pela dispensa anuncia
+  // `Dispensa sensível: <nota>` antes da linha de despacho; o condutor a deixa no log da frente (#198). Lê a
+  // saída antes do `reduzirSaida`. Evento informativo: não para nem notifica.
+  logDispensa(u, id) {
+    if (!String(id).startsWith(`${u.card}-ship`)) return;
+    const arq = join(this.dir, `saida-${id}.json`);
+    if (!existsSync(arq)) return;
+    for (const linha of linhasDoResultado(readFileSync(arq, "utf8"), "Dispensa sensível:")) log(`#${u.card} ${linha.slice(0, 300)}`);
   }
 
   // Retomada: sessão sem `fim` no estado (task 6). Intenção sem PID (o condutor caiu entre lançar a filha e
@@ -1279,6 +1336,7 @@ class Condutor {
       // Com `stream-json` o arquivo cresce antes do fim: vale só a saída que já traz o resultado.
       if (existsSync(arq) && temResultado(readFileSync(arq, "utf8"))) {
         const res = this.julgar(s.id);
+        this.logDispensa(u, s.id);
         this.reduzirSaida(s.id);
         return { ...res, cwd: s.cwd ?? null };
       }
@@ -1486,7 +1544,15 @@ class Condutor {
     }
     if (!existsSync(base)) return;
     const head = git(u.worktree, "rev-parse", "HEAD").stdout.trim();
+    // #200: a pasta de pareceres é comum a todas as worktrees do repo, e uma rodada de outro card cujo head está
+    // na base é ancestral de qualquer branch nova; só entra a rodada cujos pareceres são todos deste card
+    // (`mesmoCard`: `<repo>#<n>` ou `<owner>/<repo>#<n>`; parecer sem `card` não casa). O `card` é autodeclarado
+    // por quem escreve no `<git-common-dir>`: isto corrige um engano, não defende contra forja — o portão de
+    // merge continua valendo só pelos `gm:parecer` da PR, de autores permitidos.
+    const doCard = (p) => mesmoCard(p?.card, { numero: u.card, repo: this.card.repoCompleto });
+    let foraDoCard = 0;
     const rodadas = [];
+    const lidos = new Map(); // rodada → pareceres lidos, só em memória (o corte das deltas abaixo)
     for (const rodada of readdirSync(base).sort()) {
       let pareceres;
       try {
@@ -1496,15 +1562,41 @@ class Condutor {
       }
       const revisado = pareceres.map((p) => p.head_revisado).find(Boolean);
       if (!revisado || git(u.worktree, "merge-base", "--is-ancestor", revisado, "HEAD").status !== 0) continue;
+      if (pareceres.length === 0 || !pareceres.every(doCard)) {
+        foraDoCard++;
+        continue;
+      }
+      // A etapa vem dos pareceres, e não do primeiro: uma rodada mista é delta em qualquer ordem de arquivo.
+      const delta = ehDelta(pareceres);
       rodadas.push({
-        rodada, etapa: pareceres[0]?.etapa ?? null, head: revisado, atual: revisado === head,
+        rodada, etapa: delta ? "codigo-delta" : pareceres[0]?.etapa ?? null, head: revisado, atual: revisado === head,
+        base: delta ? baseDaDelta(pareceres) : null,
         papeis: Object.fromEntries(pareceres.map((p) => [p.papel, p.estado])),
       });
+      lidos.set(rodada, pareceres);
+    }
+    // #200: uma delta só fica apoiada numa rodada de código deste card que ficou, toda `ok`, cujos `head_revisado`
+    // são todos a base dela (a regra do `montarCadeia`). Cortar uma pode soltar outra: repete até não cortar mais.
+    // Cada delta cortada soma na contagem (a cadeia dela termina fora deste card).
+    const serveDeBase = (o, sha) => ehCodigo(o) && rodadaOk(o) && lidos.get(o.rodada).every((p) => mesmoSha(p.head_revisado, sha));
+    for (let cortou = true; cortou;) {
+      cortou = false;
+      for (let i = rodadas.length - 1; i >= 0; i--) {
+        const r = rodadas[i];
+        if (!ehDelta(lidos.get(r.rodada))) continue;
+        if (r.base && rodadas.some((o) => o !== r && serveDeBase(o, r.base))) continue;
+        rodadas.splice(i, 1);
+        foraDoCard++;
+        cortou = true;
+      }
     }
     const antes = JSON.stringify(u.rodadas || []);
+    const mudouFora = foraDoCard !== (u.foraDoCard ?? 0);
     u.rodadas = rodadas;
-    if (JSON.stringify(rodadas) !== antes) {
-      log(`#${u.card} retomada: ${rodadas.length} rodada(s) de parecer já gravada(s) na branch${rodadas.some((r) => r.atual) ? ", uma no head atual" : ""}`);
+    u.foraDoCard = foraDoCard;
+    if (JSON.stringify(rodadas) !== antes || mudouFora) {
+      const fora = foraDoCard > 0 ? `; ${foraDoCard} fora (de outro card, sem card ou delta sem base válida)` : "";
+      log(`#${u.card} retomada: ${rodadas.length} rodada(s) de parecer já gravada(s) na branch${rodadas.some((r) => r.atual) ? ", uma no head atual" : ""}${fora}`);
       this.salvar();
     }
   }
@@ -2016,6 +2108,7 @@ class Condutor {
       log(`#${u.card} painel ${saida.etapa ?? "codigo"}: rodada ${saida.rodada}${delta ? ` (range ${delta.slice(0, 12)}..HEAD)` : ""} (${saida.ok ? "ok" : "com papel falho"})`);
       const registro = {
         rodada: saida.rodada, etapa: saida.etapa ?? (delta ? "codigo-delta" : "codigo"), head, atual: true, ok: saida.ok,
+        base: delta ?? null,
         papeis: Object.fromEntries(saida.pareceres.map((p) => [p.papel, p.estado])),
       };
       return { saida, registro };

@@ -43,7 +43,7 @@ import { acharConfigEfetiva } from "./lib/caminhos.mjs";
 import { gitPadrao, herdaRevisao } from "./lib/pareceres.mjs";
 import { sha256Corpo } from "./lib/segundo-humano.mjs";
 import { lerRodadaArquivada, pastaDeRodadas, rodadaDoArquivo } from "./lib/tratamento.mjs";
-import { lerRegistro, MOTIVOS, REGISTRO } from "./lib/sensivel.mjs";
+import { CATEGORIAS_DA_AREA, lerRegistro, MOTIVOS_QUE_LIGAM, REGISTRO } from "./lib/sensivel.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 export const CAMINHO_RESOLVEDOR = acharConfigEfetiva(aqui, 2);
@@ -59,11 +59,9 @@ export const LIMITE_REFUTADOS = 50; // achados refutados que vão ao envelope (o
 export const LIMITE_TITULO_REFUTADO = 200;
 // #176: as áreas de `## Áreas tocadas` da spec; um papel com `area` no frontmatter entra pela dele.
 export const AREAS = ["dados", "ux", "operacao"];
-// As categorias sensíveis do preset `gm-github` (que todo pack herda) ligadas a cada área: o registro de
-// sensibilidade que as aponta liga o papel mesmo contra um "não" do autor. UX não tem categoria.
-export const CATEGORIAS_DA_AREA = { dados: ["dado", "migration"], ux: [], operacao: ["deploy"] };
-// `jev-indisponivel` não liga: sem opt-in do Jev toda categoria o carrega e os papéis rodariam sempre.
-export const MOTIVOS_QUE_LIGAM = MOTIVOS.filter((m) => m !== "jev-indisponivel");
+// `CATEGORIAS_DA_AREA` e `MOTIVOS_QUE_LIGAM` moram em `lib/sensivel.mjs` (#198), o mesmo critério do `merge-dev`;
+// reexportados aqui, sem mudar valor.
+export { CATEGORIAS_DA_AREA, MOTIVOS_QUE_LIGAM };
 export const SEVERIDADES = ["alta", "media", "baixa"];
 export const TIMEOUT_MS = 180_000;
 export const PARALELO_PADRAO = 3; // a linha `Paralelo` do CLAUDE.md do workspace

@@ -15,27 +15,41 @@
 // tocar arquivo do card); uma rodada delta vale com a cadeia até uma inteira, e o tratamento de cada elo é
 // conferido (`já refutado em` pelos comentários de autor permitido). O `Portão local: verde em` não herda.
 // PR sem nenhum `gm:parecer` segue a regra antiga (`lerG4`) até a F4c (transição).
-// Spec sensível só pelo fail-closed (#177): a condição `sensivel` é dispensada quando o `--consultar` diz
-// `soFailClosed`, o `CLAUDE.md` do repo em `origin/<base>` declara `Segundo humano: não`, a PR está no
-// portão novo sem `alta` do `seguranca` em nenhuma rodada da cadeia de código, e a rodada do painel da spec
-// que revisou a versão atual (por `artefato.sha256_corpo`) tem o `seguranca` `ok` e sem `alta`. A dispensa
-// vai em `notas`. Toda PR cujo diff muda a linha `Segundo humano` de um `CLAUDE.md` para (`segundo-humano`).
+// Spec sensível (#177, ampliada no #198): a condição `sensivel` é dispensada para uma lista explícita de motivos
+// (`motivoDispensavel`: só `união não vazia: …`, onde ficam o termo e o fail-closed), quando o `CLAUDE.md` do repo
+// em `origin/<base>` declara `Segundo humano: não`, a PR está no portão novo sem `alta` do `seguranca` em nenhuma
+// rodada da cadeia de código, e a rodada do painel da spec que revisou a versão atual (por `artefato.sha256_corpo`)
+// tem o `seguranca` `ok`, sem `alta` de `seguranca` nem de `dados`, e o `dados` `ok` onde ele é exigido
+// (`exigeDados`: o painel o pôs na rodada, ou uma categoria da área `dados` que o `motivo` cita tem, em
+// `motivosPorCategoria`, motivo que liga a área no painel — `MOTIVOS_QUE_LIGAM`, categoria a categoria). `spec mudou
+// depois da classificação`, `sem registro` e `registro ilegível` não se dispensam: a classificação não leu o texto
+// que entra, e a ação é `reavaliar-spec`; a rodada que falta (da spec, do `dados`, do código) vira
+// `reavaliar-spec`/`reavaliar-codigo` em vez de `parar`. A dispensa vai em `notas`, e o freio que substitui a
+// parada é o item `[humano]` no `## Validação em dev` do corpo da PR (G5, `temItemG5`): sem ele, `marcar-g5`.
+// #200: a falha do `g4` que é só falta de rodada de código (`FALHA_DE_RODADA` seguido de um motivo da lista fechada
+// `ehMotivoDeRodada` de `pareceres.mjs`) vira `reavaliar-codigo` para qualquer spec, sensível ou não; o merge segue
+// fechado (`g4` e `pode` `false`), só a ação muda. `atualizar` vem antes dele porque muda o head, e uma rodada no
+// head velho não cobriria o novo.
+// `CONFLICTING` → `atualizar` (a sessão resolve o conflito). Toda PR cujo diff muda a linha `Segundo humano` de um
+// `CLAUDE.md` para (`segundo-humano`).
 // Saída: uma linha JSON
-//   {pode, head, condicoes:{base, mergeavel, atualizada, ci, g4, sensivel, segundo-humano}, falhas:[..], notas:[..], acao}
-// com `acao` em "merge" | "atualizar" | "esperar-ci" | "parar". Código 0 sempre que conseguiu ler;
+//   {pode, head, condicoes:{base, mergeavel, atualizada, ci, g4, sensivel, g5, segundo-humano}, falhas:[..], notas:[..], acao}
+// com `acao` em "merge" | "atualizar" | "reavaliar-spec" | "reavaliar-codigo" | "marcar-g5" | "esperar-ci" | "parar".
+// Código 0 sempre que conseguiu ler;
 // código 2 para argumento ou leitura (mensagem em pt-BR no stderr); outro código é falha do script.
 import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { escolherRodada, gitPadrao, lerPareceresDeComentarios, lerPareceresLocais } from "./pareceres.mjs";
+import { ehMotivoDeRodada, escolherRodada, gitPadrao, lerPareceresDeComentarios, lerPareceresLocais } from "./pareceres.mjs";
 import { autoresDaConfig, lerConfig, papeisDaEtapa, qaDaConfig } from "./portao-config.mjs";
 import { avaliarQa, caminhoDoLogDeFalas, lerFalas } from "./qa-evidencia.mjs";
 import { mesmoCard, mexeNaLinha, rodadaDaSpec, segundoHumano, sha256Corpo } from "./segundo-humano.mjs";
+import { CATEGORIAS_DA_AREA, MOTIVOS_QUE_LIGAM } from "./sensivel.mjs";
 import { autoresPermitidos, cardDaIssue, cardDaPrConferido, comentarioPermitido, lerTratamento, refutacaoAnteriorValida, validarTratamento } from "./tratamento.mjs";
 
-export const ACOES = ["merge", "atualizar", "esperar-ci", "parar"];
+export const ACOES = ["merge", "atualizar", "reavaliar-spec", "reavaliar-codigo", "marcar-g5", "esperar-ci", "parar"];
 // Vizinho nesta mesma pasta (`skills/_esteira/lib/`), no repo e na instalação.
 const SENSIVEL = join(dirname(fileURLToPath(import.meta.url)), "sensivel.mjs");
 
@@ -135,9 +149,20 @@ export function lerG4(comentarios) {
 // Prefixo de sha: o comentário pode abreviar.
 const mesmoSha = (curto, longo) => typeof curto === "string" && typeof longo === "string" && curto.length >= 7 && longo.startsWith(curto);
 
+// O prefixo das falhas do `g4` que vêm da escolha da rodada de código (`avaliarPortaoNovo`, #200).
+export const FALHA_DE_RODADA = "pareceres: ";
+
+// A falha do `g4Novo` é só falta de rodada de código (#200): toda falha tem o prefixo e um motivo da lista fechada
+// de `pareceres.mjs`. Um motivo fora da lista, ou qualquer outra falha junto, fica dura.
+export function faltaRodadaDeCodigo(g4Novo) {
+  if (!g4Novo || !Array.isArray(g4Novo.falhas) || g4Novo.falhas.length === 0) return false;
+  return g4Novo.falhas.every((f) => typeof f === "string" && f.startsWith(FALHA_DE_RODADA)
+    && ehMotivoDeRodada(f.slice(FALHA_DE_RODADA.length)));
+}
+
 // `g4Novo` (PR com `gm:parecer`): `{falhas[], portaoVerdeEm, qa: {aplica, ok, motivos[]}}`; com ele, `g4` e (se
 // a política declara `qa`) `qa` vêm do portão da F2, e `g4` (o comentário antigo) fica de lado.
-// `dispensa` (de `avaliarDispensa`): `{ok, nota, motivo}` ou null; `mexeNaLinha`: a PR muda `Segundo humano`.
+// `dispensa` (de `avaliarDispensa`): `{ok, nota, motivo, reavaliar}` ou null; `mexeNaLinha`: a PR muda `Segundo humano`.
 export function avaliar({ pr, checks, atualizada, g4, g4Novo = null, sensivel, dispensa = null, mexeNaLinha = false, motivoDaBase, base, ci }) {
   const notas = [];
   const falhas = [];
@@ -175,45 +200,120 @@ export function avaliar({ pr, checks, atualizada, g4, g4Novo = null, sensivel, d
   fixa("sensivel", sensivel.sensivel === false || dispensou,
     `spec sensível: ${sensivel.motivo}${dispensa && !dispensa.ok && dispensa.motivo ? `; dispensa negada: ${dispensa.motivo}` : ""}`);
   if (dispensou) notas.push(dispensa.nota);
+  // O freio que substitui a parada (#198): spec sensível dispensada só mergeia com o item `[humano]` do G5 no corpo.
+  fixa("g5", !dispensou || temItemG5(pr.body ?? ""), "falta o item [humano] da spec sensível no ## Validação em dev do corpo da PR");
   fixa("segundo-humano", !mexeNaLinha, "a PR muda a linha Segundo humano de um CLAUDE.md: passa por humano");
   if (g4Novo?.qa?.aplica) fixa("qa", g4Novo.qa.ok, g4Novo.qa.motivos.join("; "));
 
   const pode = falhas.length === 0;
-  // `parar` ganha de tudo que a sessão não conserta sozinha; depois atualizar (muda o head e o CI recomeça,
-  // esperar antes seria esperar o head errado); só então esperar o CI.
-  const duras = ["base", "mergeavel", "g4", "sensivel", "segundo-humano", "qa"].some((n) => condicoes[n] === false) || (ci === "nao" && !condicoes.ci) || ciRuim;
+  // #198: a dispensa negada por rodada que falta pede a rodada (`reavaliar-*`), e o conflito a sessão resolve.
+  const reavaliar = condicoes.sensivel === false ? (dispensa?.reavaliar ?? null) : null;
+  // #200: a falha do `g4` só de rodada de código a equipe resolve com uma rodada inteira do painel, e a rodada nova
+  // publica o `gm:g4` com o `Portão local` (por isso o `ci` sem portão também não é dura nesse caso).
+  const faltaRodada = faltaRodadaDeCodigo(g4Novo);
+  const conflito = pr.mergeable === "CONFLICTING";
+  // `parar` ganha de tudo que a sessão não conserta sozinha; depois a rodada da spec (não depende do head); depois
+  // atualizar (muda o head e o CI recomeça: esperar ou rodar o painel de código antes seria no head errado, #200);
+  // depois a rodada de código que falta (da dispensa ou do `g4` só de rodada); depois o item do G5; só então o CI.
+  const duras = ["base", "mergeavel", "g4", "sensivel", "segundo-humano", "qa"]
+    .filter((n) => !(n === "sensivel" && reavaliar !== null) && !(n === "mergeavel" && conflito) && !(n === "g4" && faltaRodada))
+    .some((n) => condicoes[n] === false) || (ci === "nao" && !condicoes.ci && !faltaRodada) || ciRuim;
   let acao = "merge";
-  if (!pode) acao = duras ? "parar" : !condicoes.atualizada ? "atualizar" : "esperar-ci";
+  if (!pode) {
+    acao = duras ? "parar"
+      : reavaliar === "spec" ? "reavaliar-spec"
+      : !condicoes.atualizada || conflito ? "atualizar"
+      : reavaliar === "codigo" || faltaRodada ? "reavaliar-codigo"
+      : condicoes.g5 === false ? "marcar-g5"
+      : "esperar-ci";
+  }
   return { pode, condicoes, falhas, notas, acao };
 }
 
+// Os motivos do `--consultar` que a dispensa aceita (#198): só `união não vazia: …` (o termo e o fail-closed moram
+// nesse ramo; o `sensivel.mjs` só põe `soFailClosed: true` nele). `soFailClosed: true` com outro motivo não dispensa
+// (Emenda 2026-12-05-3). `spec mudou depois da classificação`, `sem registro`, `registro ilegível` e qualquer outro:
+// a classificação não leu o texto que entra.
+const UNIAO = "união não vazia: ";
+export function motivoDispensavel(sensivel) {
+  return typeof sensivel?.motivo === "string" && sensivel.motivo.startsWith(UNIAO);
+}
+
+// O `dados` é exigido na rodada da spec (#198, D3b, Emenda 2026-12-05-3) quando o painel o pôs nela (qualquer
+// estado). Senão, só com o `motivo` em `união não vazia: `:
+// - **com** `motivosPorCategoria` (o `--consultar` do #198): para cada categoria de `CATEGORIAS_DA_AREA.dados` que a
+//   lista do `motivo` cita, exige quando ela tem motivo de `MOTIVOS_QUE_LIGAM` — o mesmo critério com que o painel
+//   liga a área (`confianca-baixa` liga; `jev-indisponivel` sozinho não), e também para a categoria da área que só
+//   o objeto traz (a união das duas fontes). Categoria citada que o objeto omite, ou traz fora de lista, exige
+//   (fail-closed). Neste caminho o `soFailClosed` não conta;
+// - **sem** ele (registro de antes do #198): `soFailClosed === true` não exige; senão, exige quando a lista do
+//   `motivo` cita `dado` ou `migration`.
+export function exigeDados({ sensivel, spec }) {
+  if ((spec?.pareceres ?? []).some((p) => p?.papel === "dados")) return true;
+  if (typeof sensivel?.motivo !== "string" || !sensivel.motivo.startsWith(UNIAO)) return false;
+  const citadas = sensivel.motivo.slice(UNIAO.length).split(/[,\s]+/).map((c) => c.trim()).filter(Boolean);
+  const daArea = CATEGORIAS_DA_AREA.dados.filter((c) => citadas.includes(c));
+  const porCategoria = sensivel.motivosPorCategoria;
+  if (porCategoria !== null && typeof porCategoria === "object" && !Array.isArray(porCategoria)) {
+    // A união das duas fontes (seguranca-1 da rodada delta 235219): uma categoria da área que só o objeto traz
+    // também conta, para uma entrada incoerente nunca afrouxar a exigência.
+    const daUniao = CATEGORIAS_DA_AREA.dados.filter((c) => citadas.includes(c) || Object.hasOwn(porCategoria, c));
+    return daUniao.some((c) => !Array.isArray(porCategoria[c]) || porCategoria[c].some((m) => MOTIVOS_QUE_LIGAM.includes(m)));
+  }
+  if (sensivel.soFailClosed === true) return false;
+  return daArea.length > 0;
+}
+
+// O item `[humano]` do G5 (#198, D3c) dentro da seção `## Validação em dev` do corpo da PR (até o próximo `## `).
+const ITEM_G5 = /^\s*- \[[ xX]\] \[humano\] Spec sensível mergeada na dev sem segundo humano\b/;
+export function temItemG5(corpo) {
+  let dentro = false;
+  for (const linha of String(corpo ?? "").split(/\r?\n/)) {
+    if (/^##\s/.test(linha)) {
+      dentro = /^##\s+Validação em dev\s*$/.test(linha);
+      continue;
+    }
+    if (dentro && ITEM_G5.test(linha)) return true;
+  }
+  return false;
+}
+
 /**
- * A dispensa da condição `sensivel` (#177, critério 1). Só se aplica com `soFailClosed === true` (ausente ou de
- * outro tipo é `false`: recusa como antes, fail-closed). Devolve null quando não se aplica; senão
- * `{ok, nota, motivo}`, com o primeiro motivo de recusa na ordem: base da PR, segundo humano, portão novo, `alta` do
- * `seguranca` no código, rodada de código, elo da cadeia sem parecer `ok` do `seguranca`, rodada da spec. A nota leva rótulos, nunca caminho (o repo pode ser público).
+ * A dispensa da condição `sensivel` (#177, ampliada no #198). Devolve null quando a spec não é sensível; senão
+ * `{ok, nota, motivo, reavaliar}`, com o primeiro motivo de recusa na ordem (o que a equipe não resolve primeiro, para
+ * um `reavaliar-*` só sair quando a rodada que falta bastaria): base da PR, segundo humano, portão novo, `alta` do
+ * `seguranca` no código, `alta` na spec, motivo não dispensável (`reavaliar: "spec"`), rodada de código ou elo sem
+ * `seguranca` `ok` (`"codigo"`), rodada da spec (`"spec"`), `dados` exigido e não `ok` (`"spec"`). A nota leva
+ * rótulos, nunca caminho (o repo pode ser público).
  */
 export function avaliarDispensa({ sensivel, humano, g4Novo, spec, base, baseDaPr = base, motivoDaBase = false }) {
-  if (sensivel?.sensivel !== true || sensivel.soFailClosed !== true) return null;
-  const nega = (motivo) => ({ ok: false, nota: null, motivo });
+  if (sensivel?.sensivel !== true) return null;
+  const nega = (motivo, reavaliar = null) => ({ ok: false, nota: null, motivo, reavaliar });
   // A dispensa vale só para a PR cuja base é a `--base` (decisão 16): o `Segundo humano` é lido de
   // origin/<base>, e uma PR empilhada por `Motivo da base` deixaria quem chama escolher essa ref.
   if (motivoDaBase || baseDaPr !== base) return nega("PR fora da base (empilhada por Motivo da base ou base diferente da --base)");
   if (humano?.valor !== "nao") return nega("sem segundo humano não declarado");
   if (!g4Novo) return nega("regra antiga (sem gm:parecer) nunca dispensa");
   if (g4Novo.altaDeSegurancaNoCodigo) return nega(`alta do seguranca no código (${g4Novo.altaDeSegurancaNoCodigo})`);
-  if (!g4Novo.rodada) return nega("sem rodada do painel de código no head");
+  if (spec?.alta) return nega(spec.motivo);
+  if (!motivoDispensavel(sensivel)) return nega(`motivo não dispensável: ${sensivel.motivo}`, "spec");
+  if (!g4Novo.rodada) return nega("sem rodada do painel de código no head", "codigo");
   // O `seguranca` `ok` em cada elo é a prova mecânica de que o revisor de IA independente rodou (decisão 3):
   // vale pelos pareceres publicados, não pelos papéis que `--papeis` ou `--config` pediram.
-  if (g4Novo.eloSemSeguranca) return nega(`sem parecer ok do seguranca na rodada de código ${g4Novo.eloSemSeguranca}`);
-  if (!spec?.ok) return nega(spec?.motivo ?? "sem rodada do painel da spec na versão atual");
+  if (g4Novo.eloSemSeguranca) return nega(`sem parecer ok do seguranca na rodada de código ${g4Novo.eloSemSeguranca}`, "codigo");
+  if (!spec?.ok) return nega(spec?.motivo ?? "sem rodada do painel da spec na versão atual", "spec");
+  if (exigeDados({ sensivel, spec }) && spec.dados !== "ok") {
+    return nega(spec.dados == null ? "sem parecer do dados na rodada da spec" : "sem parecer ok do dados na rodada da spec", "spec");
+  }
   const rastro = spec.pareceres.map((p) => `${p.papel} ${p.sha12 ?? "?"}`).join(", ");
   return {
     ok: true,
     motivo: null,
-    nota: `sensivel: só por fail-closed (${sensivel.linha}); sem segundo humano (CLAUDE.md do repo em origin/${base}); ` +
+    reavaliar: null,
+    nota: `sensivel: ${sensivel.soFailClosed ? "só por fail-closed" : sensivel.motivo} (${sensivel.linha ?? sensivel.motivo}); ` +
+      `sem segundo humano (CLAUDE.md do repo em origin/${base}); ` +
       `aceito com o painel de IA independente (rodada ${g4Novo.rodada}); Jev: ${sensivel.jev ?? "desconhecido"}; ` +
-      `painel da spec: rodada ${spec.rodada} (${rastro})`,
+      `painel da spec: rodada ${spec.rodada} (${rastro}); freio: item [humano] na Validação em dev`,
   };
 }
 
@@ -294,6 +394,18 @@ export function altaDeSegurancaDoCard({ elos = [], pareceres = [], locais = [], 
   return achados.find((x) => x?.severidade === "alta")?.id ?? null;
 }
 
+/**
+ * Os sinais do código que a dispensa lê (#198: movido de `avaliarPortaoNovo` sem mudança, para o `paradas.mjs` usar
+ * o mesmo cálculo): o primeiro `alta` do `seguranca` em rodada de código do card, e o primeiro elo da cadeia sem
+ * parecer `ok` do `seguranca`.
+ */
+export function sinaisDoCodigo({ elos = [], pareceres = [], locais = [], card = null }) {
+  const altaDeSegurancaNoCodigo = altaDeSegurancaDoCard({ elos, pareceres, card, locais });
+  const eloSemSeguranca = elos.map((e) => e.rodada)
+    .find((r) => !pareceres.some((p) => p.rodada === r && p.papel === "seguranca" && p.estado === "ok")) ?? null;
+  return { altaDeSegurancaNoCodigo, eloSemSeguranca };
+}
+
 // Os pareceres locais do `<git-common-dir>` (sem a pasta, nenhum: os da PR e a cadeia continuam contando).
 function pareceresLocaisDoCodigo(git) {
   let dir;
@@ -317,17 +429,15 @@ function avaliarPortaoNovo({ a, config, pr, comentarios, autores, sensivel, base
   // Com `base` e `git`, a rodada de um head R vale para H quando H só juntou a base (herança, #177), e uma rodada
   // delta vale com a cadeia até uma inteira.
   const rodada = escolherRodada({ pareceres, papeis, head: pr.headRefOid, ehAncestral: git.ehAncestral, diffVazio: git.diffVazio, base: refBase, git });
-  falhas.push(...rodada.motivos.map((m) => `pareceres: ${m}`));
+  falhas.push(...rodada.motivos.map((m) => `${FALHA_DE_RODADA}${m}`));
   // `seguranca` sem `alta` em nenhuma rodada de código do card (decisão 15 da spec do #177): a cadeia, todo
   // `gm:parecer` de código da PR e os pareceres locais do card. Uma rodada inteira nova encerra a cadeia, mas não
   // apaga o `alta` de uma anterior. Um `alta` tratado conta igual: a dispensa pede que ele não exista.
   const elos = rodada.rodada ? (rodada.cadeia?.length ? rodada.cadeia : [rodada]) : [];
   const cardDaPr = cardDaPrConferido(pr.body, pr.headRefName);
-  const altaDeSegurancaNoCodigo = altaDeSegurancaDoCard({
+  const { altaDeSegurancaNoCodigo, eloSemSeguranca } = sinaisDoCodigo({
     elos, pareceres, card: cardDaPr === null ? null : { numero: cardDaPr, repo: a.repo }, locais: pareceresLocaisDoCodigo(git),
   });
-  const eloSemSeguranca = elos.map((e) => e.rodada)
-    .find((r) => !pareceres.some((p) => p.rodada === r && p.papel === "seguranca" && p.estado === "ok")) ?? null;
   let portaoVerdeEm = null;
   if (rodada.rodada) {
     const ctx = {
@@ -368,7 +478,7 @@ function lerRodadaDaSpec({ cwd, card, repo, textoDaSpec }) {
   try {
     dir = gitPadrao(cwd).dirDePareceres();
   } catch {
-    return { ok: false, rodada: null, motivo: "sem rodada do painel da spec na versão atual", pareceres: [] };
+    return { ok: false, rodada: null, motivo: "sem rodada do painel da spec na versão atual", alta: null, altaPapel: null, dados: null, pareceres: [] };
   }
   const brutos = new Map();
   const lidos = lerPareceresLocais({
@@ -449,7 +559,8 @@ function ler(argv) {
     sensivel,
     humano: segundoHumano({ base, git: gitBruto }),
     g4Novo,
-    spec: g4Novo && sensivel.soFailClosed
+    // #198: toda spec sensível lê a rodada da spec (a dispensa não é mais só do fail-closed).
+    spec: g4Novo && sensivel.sensivel === true
       ? lerRodadaDaSpec({ cwd: process.cwd(), card: cardDaPrConferido(pr.body, pr.headRefName), repo, textoDaSpec })
       : null,
     base,

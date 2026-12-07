@@ -111,7 +111,9 @@ function interpretar(obter, origem) {
 // O instante da rodada é o último trecho (`AAAAMMDDTHHMMSS`); ordena como texto.
 const instante = (rodada) => String(rodada).split("-").at(-1);
 const ordenar = (a, b) => instante(a).localeCompare(instante(b)) || a.localeCompare(b);
-const mesmoSha = (a, b) => typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
+// Igualdade exata de sha, ignorando a caixa; não é prefixo (diferente do `mesmoSha` local do `merge-dev.mjs`, que
+// aceita prefixo de 7+, e do de `qa-evidencia.mjs`): quem chama passa shas inteiros. Exportada para o condutor (#200).
+export const mesmoSha = (a, b) => typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
 
 /**
  * H herda a revisão de R (#177, peça 4) quando R é ancestral de H e tudo o que veio depois, pelo primeiro pai, é
@@ -215,6 +217,19 @@ export function escolherRodada({ pareceres, papeis, head, ehAncestral, diffVazio
   return { ok: motivos.length === 0, rodada, cadeia, motivos, achados: cadeia[0].achados, divergencias: cadeia[0].divergencias, faltando, falhos };
 }
 
+// Os motivos de `escolherRodada`/`montarCadeia` que uma rodada inteira nova do painel resolve (#200). Lista
+// fechada: um motivo novo fica fora até entrar aqui, e o `merge-dev` o trata como falha dura.
+export const MOTIVOS_DE_RODADA = [
+  /^nenhum parecer da etapa codigo$/,
+  /^nenhuma rodada de codigo revisou o head \S+ \(ou um ancestral com diff vazio\)$/,
+  /^rodada \S+ sem parecer de: .+$/,
+  /^parecer falhou \(não vale como sem achados\): .+$/,
+  /^rodada delta \S+ sem a base \(origin\/<base>\) para conferir$/,
+  /^rodada delta \S+ sem cadeia até uma rodada inteira$/,
+  /^rodada delta \S+: cadeia com mais de \d+ elos$/,
+];
+export const ehMotivoDeRodada = (m) => typeof m === "string" && MOTIVOS_DE_RODADA.some((re) => re.test(m));
+
 // Todo parecer `ok` da rodada traz achados que precisam de tratamento, também o de papel que a config
 // não exige (um `seguranca` a mais não pode ter o achado ignorado).
 function elo(rodada, ps) {
@@ -239,10 +254,10 @@ function conferirPapeis(ps, papeis) {
 }
 
 // Uma rodada com algum parecer `codigo-delta` é delta (rodada mista conta como delta: pede cadeia, fecha).
-const ehDelta = (ps) => ps.some((p) => p.etapa === "codigo-delta");
+export const ehDelta = (ps) => ps.some((p) => p.etapa === "codigo-delta");
 
 // O `range.base_sha` da rodada delta: o mesmo em todos os pareceres dela, senão null.
-function baseDaDelta(ps) {
+export function baseDaDelta(ps) {
   const shas = new Set(ps.filter((p) => p.etapa === "codigo-delta").map((p) => String(p.range?.base_sha ?? "").toLowerCase()));
   return shas.size === 1 && !shas.has("") ? [...shas][0] : null;
 }

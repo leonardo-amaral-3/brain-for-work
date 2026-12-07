@@ -83,6 +83,19 @@ const validar = (pasta) => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+console.log("condutor.mjs: saneado troca o caminho de máquina pelo rótulo (#193)");
+{
+  const { saneado } = await import(pathToFileURL(join(raiz, "plugins", "gm", "skills", "_esteira", "condutor.mjs")).href);
+  const { ROTULO_CAMINHO } = await import(pathToFileURL(join(raiz, "plugins", "gm", "skills", "_esteira", "lib", "sem-caminho.mjs")).href);
+  const linha = saneado("parou em /home/x/y.md");
+  afirmar(linha.includes(ROTULO_CAMINHO) && linha.includes("‹caminho local›") && !linha.includes("/home/"), `caminho de máquina vira ‹caminho local› (${linha})`);
+  afirmar(saneado("ver https://github.com/home/x") === "ver https://github.com/home/x", "URL pública volta igual");
+  afirmar(saneado("@fulano viu ~/x") === `@​fulano viu ${ROTULO_CAMINHO}`, "o @ continua trocado, junto com a troca do caminho");
+  const longa = saneado(`${"a".repeat(700)} /home/x/y.md`);
+  afirmar(longa === `${"a".repeat(600)}… (cortado)`, "o corte de LINHA_MAX continua por último");
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 console.log("ondas.mjs: lerTask");
 {
   const t = lerTask("✅ Status: Complete\nOnda: 2\nDepende de: 1, 3a\nToca: `a/b.mjs`, `dir/`\n\n# Task 4\n", "planning/x/tasks/4-algo-assim.md");
@@ -1391,27 +1404,41 @@ console.log("#175: Specs fora do checkout — o especificar escreve lá e o cond
   const msgs = git(mu.checkout, "log", "origin/feat/5-solo", "--format=%s");
   afirmar(!arqs.some((f) => f.startsWith("planning/")) && !/docs\(planning\)/.test(msgs), `--spec fora do checkout não é copiado nem commitado na branch (${arqs.join(", ")})`);
 }
-{
-  // Specs fora do checkout e uma frente retomada com a cópia em <estado>/spec (de antes da linha `Specs`):
-  // a cópia é de fora, e não vai para a branch.
-  const w = temp("specs-fora-copia");
+// #201: Specs fora do checkout e uma frente retomada com a cópia em <estado>/spec (de uma rodada anterior à linha
+// `Specs`; o `--spec` planta o `est.spec` que o estacaoSpec teria gravado). O planejar escreve as tasks na raiz
+// declarada, como o passo de verdade: a frente tem de ler spec e tasks de lá, e nunca commitar nada na branch.
+// Três variantes: só a cópia (levada para a raiz), a mesma pasta já na raiz, e outra `6-*` na raiz (que ganha).
+for (const modo of ["copia", "mesma", "outra"]) {
+  const naRaiz = modo !== "copia";
+  const pasta = modo === "outra" ? "6-outro" : "6-novo";
+  const titulo = { copia: "sem a pasta na raiz declarada", mesma: "com a pasta já na raiz declarada", outra: "com outra pasta 6-* na raiz declarada" }[modo];
+  console.log(`#201: retomada com a cópia em <estado>/spec e Specs fora, ${titulo}`);
+  const w = temp(`specs-fora-copia-${modo}`);
   const raiz = join(w, "privado", "planning");
   const mu = mundo({
     issues: { "6": {} },
     comentarios: { "6": ["<!-- gm:tasks -->\n- [ ] 1 — a"] },
-    claude: { duracaoMs: 200, planning: raiz, cards: { "6": { pasta: "6-novo", tasks: [{ nome: "1-a.md" }] } } },
+    claude: { duracaoMs: 200, planning: raiz, cards: { "6": { pasta, tasks: [{ nome: "1-a.md" }] } } },
     claudeMd: claudeMdComSpecs(raiz),
   });
   git(mu.checkout, "push", "-q", "origin", "dev:refs/heads/feat/6-novo");
   const copia = join(mu.estadoDir(6), "spec", "6-novo");
   mkdirSync(copia, { recursive: true });
-  // O planejar falso escreve as tasks ao lado da spec da frente (a cópia), como o passo de verdade faz.
-  escreverJson(join(mu.falso, "claude.json"), { ...lerJson(join(mu.falso, "claude.json")), planning: join(mu.estadoDir(6), "spec") });
-  writeFileSync(join(copia, "spec.md"), "# spec\n\n## Execution\n- Feature branch: `feat/6-novo`\n");
+  writeFileSync(join(copia, "spec.md"), "# spec (cópia)\n\n## Execution\n- Feature branch: `feat/6-novo`\n");
+  if (naRaiz) {
+    mkdirSync(join(raiz, pasta), { recursive: true });
+    writeFileSync(join(raiz, pasta, "spec.md"), "# spec (raiz)\n\n## Execution\n- Feature branch: `feat/6-novo`\n");
+  }
   iniciarFrente(mu, 6, ["--spec", join(copia, "spec.md")]);
   const est = await esperarCondutor(mu, 6);
   const u = unidade(est, 6);
-  afirmar(u.resultado === "concluida", `cópia em <estado>/spec com Specs fora: a unidade chega a concluida (${u.motivo || "concluida"})`);
+  afirmar(u.resultado === "concluida", `cópia em <estado>/spec com Specs fora (${titulo}): a unidade chega a concluida (${u.motivo || "concluida"})`);
+  afirmar(est.spec === join(raiz, pasta, "spec.md"), `a spec da frente passa a ser a da raiz declarada, e não a cópia (${est.spec})`);
+  const naRaizTexto = readFileSync(join(raiz, pasta, "spec.md"), "utf8");
+  afirmar(naRaiz ? naRaizTexto.startsWith("# spec (raiz)") : naRaizTexto.startsWith("# spec (cópia)"), naRaiz ? "a spec que já estava na raiz não é sobrescrita pela cópia" : "sem pasta na raiz, a cópia é levada para lá");
+  if (modo === "outra") afirmar(!existsSync(join(raiz, "6-novo")), "com outra 6-* na raiz, a cópia não é levada para lá");
+  afirmar(!readdirSync(raiz).some((f) => f.includes(".copia-")), "nenhuma pasta temporária da cópia fica na raiz");
+  afirmar(readFileSync(join(raiz, pasta, "tasks", "1-a.md"), "utf8").startsWith("✅"), "a task ✅ fica na raiz declarada, onde o planejar a escreveu");
   const arqs = arquivosDaBranch(mu, "feat/6-novo");
   // A branch local também: o commit indevido nasce na worktree antes de qualquer push.
   const local = git(mu.checkout, "log", "feat/6-novo", "--name-only", "--format=%s");
@@ -1697,7 +1724,7 @@ console.log("F4a retomada: queda entre o merge da task e a remoção da worktree
   // Um parecer já gravado para o head da unidade: a retomada o registra, sem rodar painel nenhum.
   const head = git(mu.wtUnidade, "rev-parse", "HEAD").trim();
   const rodada = "codigo-abcdefabcdef-20261202T000000";
-  escreverJson(join(mu.checkout, ".git", "esteira", "pareceres", rodada, "revisor.json"), { versao: 1, rodada, papel: "revisor", etapa: "codigo", estado: "ok", head_revisado: head, achados: [] });
+  escreverJson(join(mu.checkout, ".git", "esteira", "pareceres", rodada, "revisor.json"), { versao: 1, rodada, papel: "revisor", etapa: "codigo", estado: "ok", card: `${OWNER}/${REPO}#5`, head_revisado: head, achados: [] });
   await relancar(mu, 5, r1);
   const est = await esperarCondutor(mu, 5);
   const u = unidade(est, 5);
@@ -1961,6 +1988,153 @@ console.log("#177 (critério 7): entregar --merge junta a dev (atualizar) → o 
   afirmar(pai2, "(7) o head entregue é o commit de merge da dev");
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// #200 (critério 7): a reconciliação só aceita rodadas do próprio card. A pasta de pareceres é comum às
+// worktrees do repo; as rodadas são semeadas nela antes da frente, com o head num commit da dev.
+const pastaDePareceres = (mu) => join(mu.checkout, ".git", "esteira", "pareceres");
+function semearRodada(mu, rodada, pareceres) {
+  for (const p of pareceres) escreverJson(join(pastaDePareceres(mu), rodada, `${p.papel}.json`), { versao: 1, rodada, etapa: "codigo", estado: "ok", achados: [], ...p });
+}
+const DESTE_LONGO = `${OWNER}/${REPO}#5`;
+const DESTE_CURTO = `${REPO}#5`;
+const DE_OUTRO = `${OWNER}/${REPO}#9`;
+const textoFora = (n) => `${n} fora (de outro card, sem card ou delta sem base válida)`;
+// `velho` (o head das rodadas antigas) e `tip` estão na dev, ancestrais de toda branch nova; `lado` não.
+function comHistorico(mu) {
+  const velho = git(mu.checkout, "rev-parse", "HEAD").trim();
+  git(mu.checkout, "commit", "-q", "--allow-empty", "-m", "outro card mergeado");
+  git(mu.checkout, "push", "-q", "origin", "dev");
+  const tip = git(mu.checkout, "rev-parse", "HEAD").trim();
+  git(mu.checkout, "checkout", "-q", "-b", "lado");
+  git(mu.checkout, "commit", "-q", "--allow-empty", "-m", "fora da dev");
+  const lado = git(mu.checkout, "rev-parse", "HEAD").trim();
+  git(mu.checkout, "checkout", "-q", "dev");
+  return { velho, tip, lado };
+}
+const logDaFrente = (mu) => readFileSync(join(mu.estadoDir(5), "frente.log"), "utf8");
+const linhasDaReconciliacao = (mu) => logDaFrente(mu).split("\n").filter((l) => l.includes("rodada(s) de parecer já gravada(s)"));
+const nomes = (u) => (u.rodadas || []).map((r) => r.rodada);
+// Para o condutor logo depois da reconciliação (a queda induzida no lançamento da primeira sessão).
+async function soAReconciliacao(mu) {
+  const r = comQueda(mu, "pid:implement", () => mu.iniciar());
+  afirmar(await ate(() => !pidVivo(r.json.pid), 20000, 50), "o condutor caiu logo depois da reconciliação");
+  return { r, u: unidade(lerJson(join(mu.estadoDir(5), "estado.json")), 5) };
+}
+
+console.log("#200 (a)–(f): fora de u.rodadas a rodada de outro card e a sem card; as duas formas do card entram; o log conta uma vez");
+{
+  const mu = mundoSolo({ claude: { duracaoMs: 2500 } });
+  const { velho, lado } = comHistorico(mu);
+  semearRodada(mu, "codigo-aaaaaaaaaaaa-20261201T000000", [{ papel: "revisor", card: DE_OUTRO, head_revisado: velho }]);
+  semearRodada(mu, "codigo-bbbbbbbbbbbb-20261201T000000", [{ papel: "revisor", card: DESTE_CURTO, head_revisado: velho }]);
+  semearRodada(mu, "codigo-cccccccccccc-20261201T000000", [{ papel: "revisor", card: DESTE_LONGO, head_revisado: velho }]);
+  semearRodada(mu, "codigo-dddddddddddd-20261201T000000", [
+    { papel: "arquiteto", head_revisado: velho },
+    { papel: "revisor", card: DESTE_LONGO, head_revisado: velho },
+  ]);
+  semearRodada(mu, "codigo-eeeeeeeeeeee-20261201T000000", [{ papel: "revisor", card: DE_OUTRO, head_revisado: lado }]);
+  const { r, u } = await soAReconciliacao(mu);
+  afirmar(igual(nomes(u), ["codigo-bbbbbbbbbbbb-20261201T000000", "codigo-cccccccccccc-20261201T000000"]), `(a)–(d) só entram as do card, nas duas formas (${nomes(u).join(", ")})`);
+  afirmar(u.rodadas.every((x) => x.base === null && x.etapa === "codigo"), "(b)(c) o registro reconciliado leva base: null na rodada inteira");
+  afirmar(u.foraDoCard === 2, `(e)(f) a contagem fica no estado: a de outro card e a sem card, não a não ancestral (${u.foraDoCard})`);
+  const primeira = linhasDaReconciliacao(mu);
+  afirmar(primeira.length === 1 && primeira[0].endsWith(`2 rodada(s) de parecer já gravada(s) na branch; ${textoFora(2)}`), `(e) o log diz ${textoFora(2)} (${primeira.join(" | ")})`);
+  await relancar(mu, 5, r);
+  const u2 = unidade(await esperarCondutor(mu, 5), 5);
+  afirmar(u2.resultado === "concluida", `a unidade conclui (${u2.motivo || ""})`);
+  afirmar(linhasDaReconciliacao(mu).length === 1, `(e) a segunda reconciliação, sem mudança, não loga de novo (${linhasDaReconciliacao(mu).length})`);
+}
+
+console.log("#200: frente nova cuja única rodada ancestral é de outro card");
+{
+  const mu = mundoSolo();
+  const { velho } = comHistorico(mu);
+  semearRodada(mu, "codigo-aaaaaaaaaaaa-20261201T000000", [{ papel: "revisor", card: DE_OUTRO, head_revisado: velho }]);
+  mu.iniciar();
+  const u = unidade(await esperarCondutor(mu, 5), 5);
+  afirmar(u.resultado === "concluida", `a unidade conclui (${u.motivo || ""})`);
+  const linhas = linhasDaReconciliacao(mu);
+  afirmar(linhas.length === 1 && linhas[0].endsWith(`0 rodada(s) de parecer já gravada(s) na branch; ${textoFora(1)}`), `o log diz ${textoFora(1)} (${linhas.join(" | ")})`);
+  const rodadas = rodadasCodigo(u);
+  afirmar(rodadas.length >= 1 && rodadas[0].etapa === "codigo" && rodadas[0].base === null, `a primeira rodada do card é inteira (${rodadas.map((x) => x.etapa).join(", ")})`);
+  const bases = papeisDoPainel(mu).filter((x) => x.etapa === "codigo").map((x) => x.rangeBase);
+  afirmar(bases.length > 0 && bases.every((b) => b === "origin/dev"), `sem --range: o painel revisou origin/dev..HEAD (${bases.join(", ")})`);
+}
+
+console.log("#200 (g): a delta do card apoiada fora dele sai e soma; a rodada seguinte é inteira");
+{
+  const mu = mundoSolo();
+  const { velho, tip } = comHistorico(mu);
+  const delta = (papel, base) => ({ papel, card: DESTE_LONGO, etapa: "codigo-delta", head_revisado: tip, range: { base, head: "HEAD", base_sha: base } });
+  semearRodada(mu, "codigo-aaaaaaaaaaaa-20261201T000000", [{ papel: "revisor", card: DE_OUTRO, head_revisado: velho }]);
+  // delta do card sobre a rodada de outro card
+  semearRodada(mu, "codigo-delta-111111111111-20261202T000000", [delta("revisor", velho)]);
+  // delta do card sobre uma rodada spec-feature do card (não é de código: não serve de base)
+  semearRodada(mu, "spec-feature-222222222222-20261202T000000", [{ papel: "revisor", card: DESTE_LONGO, etapa: "spec-feature", head_revisado: velho }]);
+  semearRodada(mu, "codigo-delta-333333333333-20261202T000000", [delta("revisor", velho)]);
+  // rodada mista: o primeiro parecer (pela ordem dos arquivos) é `codigo`, o outro `codigo-delta`
+  semearRodada(mu, "codigo-444444444444-20261202T000000", [
+    { papel: "arquiteto", card: DESTE_LONGO, head_revisado: tip },
+    delta("revisor", velho),
+  ]);
+  const { u } = await soAReconciliacao(mu);
+  afirmar(igual(nomes(u), ["spec-feature-222222222222-20261202T000000"]), `(g) as deltas (inclusive a mista) saem; fica a spec-feature (${nomes(u).join(", ")})`);
+  afirmar(u.foraDoCard === 4, `(g) as três deltas cortadas somam com a de outro card (${u.foraDoCard})`);
+  afirmar(linhasDaReconciliacao(mu).some((l) => l.endsWith(textoFora(4))), `(g) o log diz ${textoFora(4)}`);
+}
+{
+  const mu = mundoSolo();
+  const { velho } = comHistorico(mu);
+  semearRodada(mu, "codigo-aaaaaaaaaaaa-20261201T000000", [{ papel: "revisor", card: DE_OUTRO, head_revisado: velho }]);
+  semearRodada(mu, "codigo-delta-111111111111-20261202T000000", [
+    { papel: "revisor", card: DESTE_LONGO, etapa: "codigo-delta", head_revisado: velho, range: { base: velho, head: "HEAD", base_sha: velho } },
+  ]);
+  mu.iniciar();
+  const u = unidade(await esperarCondutor(mu, 5), 5);
+  afirmar(u.resultado === "concluida", `(g) a unidade conclui (${u.motivo || ""})`);
+  const proprias = rodadasCodigo(u);
+  afirmar(proprias.length >= 1 && proprias[0].etapa === "codigo" && !nomes(u).includes("codigo-delta-111111111111-20261202T000000"), `(g) a rodada seguinte do card é inteira, não delta apoiada na cortada (${proprias.map((x) => x.etapa).join(", ")})`);
+  afirmar(papeisDoPainel(mu).filter((x) => x.etapa === "codigo").every((x) => x.rangeBase === "origin/dev"), "(g) …e o painel revisou origin/dev..HEAD");
+}
+{
+  const mu = mundoSolo();
+  const { velho, tip } = comHistorico(mu);
+  semearRodada(mu, "codigo-555555555555-20261201T000000", [
+    { papel: "arquiteto", card: DESTE_LONGO, head_revisado: velho },
+    { papel: "revisor", card: DESTE_LONGO, head_revisado: velho },
+  ]);
+  const maiuscula = velho.toUpperCase();
+  semearRodada(mu, "codigo-delta-666666666666-20261202T000000", [
+    { papel: "revisor", card: DESTE_CURTO, etapa: "codigo-delta", head_revisado: tip, range: { base: maiuscula, head: "HEAD", base_sha: maiuscula } },
+  ]);
+  const { u } = await soAReconciliacao(mu);
+  afirmar(igual(nomes(u), ["codigo-555555555555-20261201T000000", "codigo-delta-666666666666-20261202T000000"]), `(g) a delta cuja base difere só na caixa do head de uma rodada do card que ficou entra (${nomes(u).join(", ")})`);
+  const d = u.rodadas[1];
+  afirmar(d?.etapa === "codigo-delta" && d.base === velho && u.foraDoCard === 0, `(g) o registro da delta leva a base (${d?.base}; fora ${u.foraDoCard})`);
+  afirmar(linhasDaReconciliacao(mu).every((l) => !l.includes(" fora (")), "(g) sem nada fora, o log não fala em fora");
+}
+
+console.log("#200 (h)(i): estado sem rodada nem contagem não loga; cinco rodadas de outros cards");
+{
+  const mu = mundoSolo();
+  const { lado } = comHistorico(mu);
+  semearRodada(mu, "codigo-eeeeeeeeeeee-20261201T000000", [{ papel: "revisor", card: DE_OUTRO, head_revisado: lado }]);
+  const { u } = await soAReconciliacao(mu);
+  afirmar(igual(u.rodadas, []) && (u.foraDoCard ?? 0) === 0, `(h) nada entra nem conta (${JSON.stringify(u.rodadas)}; ${u.foraDoCard})`);
+  afirmar(linhasDaReconciliacao(mu).length === 0, "(h) sem mudança no estado, a reconciliação não loga");
+}
+{
+  const mu = mundoSolo();
+  const { velho, tip } = comHistorico(mu);
+  for (const [k, n] of [[1, 11], [2, 12], [3, 13], [4, 14], [5, 15]]) {
+    semearRodada(mu, `codigo-${String(k).repeat(12)}-20261101T000000`, [{ papel: "revisor", card: `${OWNER}/${REPO}#${n}`, head_revisado: k % 2 ? velho : tip }]);
+  }
+  const { u } = await soAReconciliacao(mu);
+  afirmar(igual(u.rodadas, []) && u.foraDoCard === 5, `(i) as cinco ficam fora (${u.foraDoCard})`);
+  const linhas = linhasDaReconciliacao(mu);
+  afirmar(linhas.length === 1 && linhas[0].endsWith(`0 rodada(s) de parecer já gravada(s) na branch; ${textoFora(5)}`), `(i) o log diz ${textoFora(5)} (${linhas.join(" | ")})`);
+}
+
 console.log("#177 (critério 8): duas voltas com um papel que falha uma vez por rodada → as guardas valem por volta");
 {
   const falhou = { lixo: "sem estado" };
@@ -2103,6 +2277,26 @@ console.log("achado vira frente (#161): flags, estado com cadeia e achados, fren
   const u = unidade(await esperarCondutor(mu, 5), 5);
   afirmar(u.resultado === "parada" && u.caso === "c" && /merge-dev\.mjs recusou/.test(u.motivo), `merge-dev recusa: a unidade para com caso=c e o motivo da sessão (${u.caso}: ${u.motivo})`);
   afirmar(mu.sessoes().filter((x) => x.estacao === "ship-merge").length >= 1, "a recusa veio do entregar --merge, e não do condutor");
+}
+{
+  // #198: a sessão do entregar que mergeou spec sensível pela dispensa anuncia `Dispensa sensível: <nota>` antes da
+  // linha de despacho, e o condutor a deixa no frente.log (cortada em 300 caracteres), sem parar por isso. A linha
+  // do qa (que não é estação do entregar) não vai ao log.
+  const nota = `Dispensa sensível: sensivel: só por fail-closed (jev-indisponivel); freio: item [humano] na Validação em dev ${"x".repeat(400)}`;
+  const mu = mundoSolo({
+    prs: [{ number: 101, state: "OPEN" }],
+    claude: { comportamento: {
+      "qa:5": { acao: "proximo", linha: "Dispensa sensível: do qa, não loga\nFIM: qa ok" },
+      "ship-merge:5": { acao: "proximo", linha: `${nota}\nPARADA caso=c: fim do teste depois da dispensa` },
+    } },
+  });
+  escreverJson(join(mu.falso, "checks", "101.json"), [{ bucket: "pass" }]);
+  mu.iniciar();
+  const u = unidade(await esperarCondutor(mu, 5), 5);
+  const flog = readFileSync(join(mu.estadoDir(5), "frente.log"), "utf8");
+  const linhas = flog.split("\n").filter((l) => l.includes("Dispensa sensível:"));
+  afirmar(u.caso === "c" && /fim do teste depois da dispensa/.test(u.motivo || ""), `a linha de despacho segue valendo depois da dispensa (${u.caso}: ${u.motivo})`);
+  afirmar(linhas.length === 1 && linhas[0].endsWith(`#5 ${nota.slice(0, 300)}`), `o frente.log tem a linha Dispensa sensível: da sessão do entregar, cortada em 300 (${JSON.stringify(linhas)})`);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

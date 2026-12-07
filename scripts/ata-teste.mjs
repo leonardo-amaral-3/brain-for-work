@@ -193,6 +193,21 @@ try {
     afirmar(!corpo.includes("TITULO-SECRETO-DO-ACHADO"), "o título do achado não vai para a ata");
     afirmar(corpo.includes("**Como fechou:** consenso") && corpo.includes(`**Refs:** rodada \`${RODADA}\``), "como fechou e refs da rodada");
   }
+  // ------------------------------------------------------------------------------------------------
+  titulo("CA6 · a rodada delta do painel de código entra na ata");
+  {
+    const m = mundo();
+    const rodada = "codigo-delta-0123456789ab-20261205T120000";
+    const tema = "Código · rodada delta";
+    const r = m.ata("--relato", m.arquivo("r.json", relato({ tema, rodada, decisoes: [consenso(1, "arquiteto-1", "arquiteto", "baixa")], extra: { etapa: "codigo-delta" } })));
+    afirmar(r.codigo === 0, `relato de etapa codigo-delta entra por --relato (${r.codigo} ${r.stderr.trim()})`);
+    const i = m.ata("--item", m.arquivo("i.json", itemSessao("codigo-delta/recorte", { etapa: "codigo-delta" })));
+    afirmar(i.codigo === 0, `item de etapa codigo-delta entra por --item (${i.codigo} ${i.stderr.trim()})`);
+    const corpo = atasDe(m.comentarios())[0]?.body ?? "";
+    const itens = lerItens(corpo);
+    afirmar(itens.length === 2 && itens[0].id === `${rodada}/artefato` && itens[1].id === "codigo-delta/recorte", "os dois itens estão na ata");
+    afirmar(itens[0]?.bloco.includes(`— codigo-delta · `), "o item do relato traz a etapa codigo-delta");
+  }
   {
     const muitos = Array.from({ length: 23 }, (_, k) => consenso(k + 1, `arquiteto-${k + 1}`, "arquiteto", "baixa"));
     const [art] = itensDoRelato(relato({ decisoes: muitos }));
@@ -407,6 +422,29 @@ try {
     afirmar(escanearAta("veja https://github.com/o/r/pull/12 e https://github.com/o/r/issues/3#issuecomment-25123456789.", {}).length === 0, "PR e comentário do GitHub no fim da frase não são identificador");
     afirmar(escanearAta("https://github.com/o/r?x=12345678901", {}).includes("identificador-11-digitos"), "URL do GitHub com query string passa pelo padrão de 11 dígitos");
     afirmar(escanearAta("https://github.com/o/r/issues/1?e=nome@dominio.com", {}).includes("email"), "e-mail na query de uma URL do GitHub é achado");
+  }
+
+  // ------------------------------------------------------------------------------------------------
+  titulo("#193 · caminho de máquina: recusa o item novo, rotula o que vem de ata antiga");
+  {
+    // (a) item novo com caminho do Windows → ErroDePublicacao antes do diário e de qualquer escrita.
+    const m = mundo();
+    const r = m.ata("--item", m.arquivo("i.json", itemSessao("win", { porque: "o arquivo em C:\\Users\\x\\spec.md" })));
+    afirmar(r.codigo === 1 && r.saida?.ok === false && /caminho de máquina no item novo win da ata \(C:\/Users\/\)/.test(r.stderr), `item novo com C:\\Users\\x → sai 1 nomeando o item e o padrão (${r.codigo} ${r.stderr.trim()})`);
+    afirmar(!r.stderr.includes("spec.md"), "a mensagem não traz o caminho casado");
+    afirmar(diarioIds(m).length === 0, "o diário não ganha linha");
+    afirmar(contar(m.chamadas(), "POST") === 0 && contar(m.chamadas(), "PATCH") === 0, "nenhum POST nem PATCH");
+  }
+  {
+    // (b) ata já publicada com caminho e item novo limpo → publica, com o rótulo no lugar do caminho antigo.
+    const velho = renderizarItem(validarItem(itemSessao("velho", { porque: "parou em /home/fulano/x/spec.md" }), `${OWNER}/${REPO}`), 1);
+    const m = mundo({ comentarios: [{ id: 40, body: `${cabecalho(N)}\n\n${velho}\n`, user: { login: OWNER }, author_association: "OWNER" }] });
+    const r = m.ata("--item", m.arquivo("i.json", itemSessao("novo")));
+    const corpo = atasDe(m.comentarios())[0]?.body ?? "";
+    const ids = lerItens(corpo).map((b) => b.id);
+    afirmar(r.codigo === 0 && ids.join(",") === "velho,novo", `publica com o item antigo e o novo (${r.codigo} ${ids.join(",")} ${r.stderr.trim()})`);
+    afirmar(corpo.includes("parou em ‹caminho local›") && !corpo.includes("/home/"), "o corpo enviado traz ‹caminho local› e nenhum /home/");
+    afirmar(contar(m.chamadas(), "PATCH") === 1, "a ata foi editada no lugar (um PATCH)");
   }
 
   // ------------------------------------------------------------------------------------------------

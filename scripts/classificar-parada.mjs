@@ -68,7 +68,7 @@ export const CATEGORIAS = [
     "Decisão da equipe que contradiz o pedido do humano, ou emenda que a equipe recusa duas vezes",
     "reservada",
   ),
-  daTabela("teste-vermelho", "Teste vermelho, ambiente quebrado, `CLAUDE.md` que não declara o que a skill exige"),
+  daTabela("teste-vermelho", "Teste vermelho depois das correções que a skill permite, ambiente que a esteira não provê, `CLAUDE.md` que não declara o que a skill exige"),
   daTabela("producao", "Merge na `main`, tag, release, deploy, produção, instalação viva, apagar", "reservada"),
   {
     id: "gate-aberto",
