@@ -255,7 +255,8 @@ the rest of the step runs as written. The argument may add stops; it never turns
 | Desvio da spec, decisão que caiu, emenda | passos `planejar`, `implementar` e `entregar` | **decide** pela equipe: proposta de emenda, painel da spec e Relator; aprovada, entra no `spec.md` e no `gm:spec` com nota datada, vai para a ata e a frente segue (`## Relator e ata`) |
 | Conteúdo privado num commit ou texto que ainda não saiu da máquina | qualquer | **decide**: refazer sem ele antes do push — só commit que nenhum remote tem (`git fetch --all`, depois `git ls-remote` em cada remote) e texto que nunca foi enviado por `gh`; já publicado, ou na dúvida, é `caso=e` |
 | Critério instável ou instalação viva que mudou durante o QA | passos `qa` e `entregar` | **decide**: uma reexecução; instável fora do card persistindo vira card de follow-up e a correção pelo `--criterio` |
-| Decisão da equipe que contradiz o pedido do humano, ou emenda que a equipe recusa duas vezes | `relator.mjs` sai `3`; `## Relator e ata` · `Emenda` | **para** — `caso=b`, com o trecho do pedido (ou as duas propostas recusadas) e as saídas |
+| Critérios de aceite refinados pela equipe (na spec ou numa emenda), sem decisão que contradiga o pedido | `relator.mjs` sai `0` com `ancora_movida`; `## Relator e ata` · `Emenda` | **decide** — os critérios são da equipe: o relato aprovado move a âncora, com o sha anterior e o novo, e o item vai à ata |
+| Decisão da equipe que contradiz o pedido do humano (o corpo do card, o objetivo, o argumento), spec sem a seção de critérios de aceite, ou emenda que a equipe recusa duas vezes | `relator.mjs` sai `3`; `## Relator e ata` · `Emenda` | **para** — `caso=b`, com o trecho do pedido (ou as duas propostas recusadas) e as saídas |
 | Teste vermelho depois das correções que a skill permite, ambiente que a esteira não provê, `CLAUDE.md` que não declara o que a skill exige | qualquer | **para**, com a saída que prova |
 | Merge na dev da PR do próprio card | passo `entregar` · `Merge dev` | **decide** quando o `merge-dev.mjs` devolve `merge` — inclusive com spec sensível por fail-closed ou por termo, num repo cujo `CLAUDE.md` em `origin/<base>` declara `Segundo humano: não`, quando o `seguranca` não deixou `alta` no painel da spec nem em rodada do código, o `dados` não deixou `alta` no painel da spec e passou nele onde é exigido: o freio é o item `[humano]` do `## Validação em dev` (G5), que o `merge-dev` confere; `reavaliar-spec`, `reavaliar-codigo`, `marcar-g5` e `atualizar` (inclusive conflito) a equipe resolve; `parar`: **para** com `caso=c`, dizendo a condição |
 | Base da PR em branch de outro card | passos `implementar` e `entregar` | **decide**: base `dev`; outra só com `Motivo da base:` na spec |
@@ -267,8 +268,9 @@ the rest of the step runs as written. The argument may add stops; it never turns
 | Propor algo que cria infraestrutura, move dado para fora da máquina ou do ambiente, mexe em acesso ou credencial, tem custo recorrente ou é difícil de desfazer | qualquer, e a conversa | **painel antes**: lança `arquiteto` e `seguranca` (os mandatos de `_papeis/`, ao lado de `_comum/`) como subagentes em paralelo, contexto novo, só leitura, e mostra a proposta já com os dois pareceres e o que mudou por causa deles |
 
 **The human is stopped only for:** (a) release to `main` and hotfix; (b) a team decision that
-contradicts what the human asked — the Relator flags it quoting the request, or the script sees an
-amendment change the acceptance criteria (`relator.mjs` exit `3`) —, an amendment the team refuses
+contradicts what the human asked — the Relator flags it quoting the request, or the script sees the
+spec lose its acceptance criteria (`relator.mjs` exit `3`); criteria the team refines are the team's —,
+an amendment the team refuses
 twice, or a target the argument does not name; (c) a Validação em Dev item only a human can do, or QA that cannot run; (d) the
 front's budget exceeded; (e) an irreversible action or one that leaves our control — deletion,
 credential, cloud cost, private data leaving the machine, a permission or account setting change.

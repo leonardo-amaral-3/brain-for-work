@@ -2457,10 +2457,13 @@ class Condutor {
       const arg = `${pasta} --card ${u.card} --branch ${u.branch} --emenda ${arquivos.join(",")}${juntadas.length ? ` --juntadas ${juntadas.join(",")}` : ""}`;
       res = await this.sessaoVigiada(u, { estacao: "implement", arg, cwd: u.worktree, branchTxt: u.branch, volta: u.voltas ?? 0 });
     }
-    (u.emendasTratadas ||= []).push(...arquivos.filter((a) => !u.emendasTratadas.includes(a)));
+    // Só a sessão que não parou trata as propostas (#218): uma que parou não aplicou a emenda, e a task que a
+    // repropõe com o mesmo arquivo depois do `--reabrir` não é "emenda repetida".
     u.emendasPendentes = null;
+    const parou = this.tratar(u, res);
+    if (!parou) (u.emendasTratadas ||= []).push(...arquivos.filter((a) => !u.emendasTratadas.includes(a)));
     this.salvar();
-    if (this.tratar(u, res)) return true;
+    if (parou) return true;
     if (this.spec.planejamento === "repo") this.commitarPasta(u, join("planning", this.spec.pasta), `docs(${u.card}): emenda da spec e tasks`);
     const p = await this.conferirEmendas(u);
     if (p) return parar(p.motivo, p.caso);

@@ -73,8 +73,11 @@ premise that failed):
 2. Do not update the `gm:spec` comment before the relato: `relator.mjs` reads the spec as it was from
    it. Classify again (`sensivel.mjs`, as step 8 of `especificar`: never back to not sensitive) and
    run the spec panel (`spec-feature` or `spec-correcao`, the spec's own type) on `spec.md`; close the
-   round with the Relator, `--tema "Emenda <AAAA-MM-DD>-<k> · <título>"`. An amendment that changes
-   `### Critérios de aceite` always exits `3`: it changes what the human asked for.
+   round with the Relator, `--tema "Emenda <AAAA-MM-DD>-<k> · <título>"`. The acceptance criteria are
+   the team's: an amendment that refines `### Critérios de aceite` and that the team approves exits `0`,
+   and the relato moves the card's anchor to the new criteria (`ancora_movida`, with the old and new
+   sha, and its own item in the ata). Only a decision that contradicts what the human asked (the card
+   body, the objective, the argument) exits `3`.
 3. `0` → the amendment is approved with the relato's decisions applied: update the `gm:spec` comment
    (PATCH, a dated note at the top of the amendment), `ata.mjs --relato`, `lembrar` (what, why, what
    was discarded), create or adjust the task the amendment calls for (file in `tasks/` and line in

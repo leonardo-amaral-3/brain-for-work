@@ -65,7 +65,7 @@ export const CATEGORIAS = [
   daTabela("alvo-ambiguo", "Alvo ambíguo: repo, card, pasta, PR"),
   daTabela(
     "contradiz-pedido",
-    "Decisão da equipe que contradiz o pedido do humano, ou emenda que a equipe recusa duas vezes",
+    "Decisão da equipe que contradiz o pedido do humano (o corpo do card, o objetivo, o argumento), spec sem a seção de critérios de aceite, ou emenda que a equipe recusa duas vezes",
     "reservada",
   ),
   daTabela("teste-vermelho", "Teste vermelho depois das correções que a skill permite, ambiente que a esteira não provê, `CLAUDE.md` que não declara o que a skill exige"),

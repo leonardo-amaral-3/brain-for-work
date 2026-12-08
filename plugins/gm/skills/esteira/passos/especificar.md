@@ -138,8 +138,9 @@ Any exit code other than 0, or empty output → stop: say what failed (no human 
    - **Close the round with the Relator** (`## Relator e ata` › *Close every round*), `--tema "Spec"`. The Relator groups the
      findings, runs the second round only with the roles that diverge and decides what it leaves open; that is how a contested
      `alta` finding and a marked `Escolha de produto` get decided. `PARADA caso=b` only on exit `3` (a decision that contradicts
-     the request). On the first specification of a card there is no anchor yet, so the acceptance-criteria guard does not
-     apply: this is where the team shapes the criteria from the card.
+     the request, or a spec without the acceptance-criteria section). On the first specification of a card there is no anchor
+     yet: this is where the team shapes the criteria from the card. Later, criteria the team refines in an approved round move
+     the anchor by themselves (`ancora_movida` in the relato, an item in the ata): they are the team's, not the human's.
    - **A marked choice that no decision carries.** Every `Escolha de produto` in `## Technical Decisions` that no decision
      of the relato carries with `escolha_de_produto: true` (always the case in a relato with `atalho: true`, and whenever no
      role raised a finding on it) was accepted by the round without objection: record it as its own item of the ata,
@@ -174,7 +175,8 @@ Any exit code other than 0, or empty output → stop: say what failed (no human 
    prevails over the body, but whoever reads the body must not find the old decision there).
    **Anchor the criteria.** With the approved spec published, run once
    `node "<skills>/_esteira/relator.mjs" --ancorar --card <owner>/<repo>#<n> --spec <spec.md>` (60 s timeout): it records the
-   hash of `### Critérios de aceite` that every later amendment is checked against. Exit `0` → go on. In a re-specification
+   hash of `### Critérios de aceite` that every later amendment is checked against. Exit `0` → go on (also when an approved
+   round already moved the anchor to these same criteria: nothing is written). In a re-specification
    that answers a `PARADA caso=b` the anchor was already moved in step 8, before the panel: skip this run. Any `2` here →
    `PARADA caso=c: âncora dos critérios recusada — <a mensagem>`.
    Board: the card is already in 🎯 Especificação when this step starts; if it is not, move it (`## Board` of the workspace `CLAUDE.md`:
@@ -321,8 +323,11 @@ premise that failed):
 2. Do not update the `gm:spec` comment before the relato: `relator.mjs` reads the spec as it was from
    it. Classify again (`sensivel.mjs`, as step 8 of `especificar`: never back to not sensitive) and
    run the spec panel (`spec-feature` or `spec-correcao`, the spec's own type) on `spec.md`; close the
-   round with the Relator, `--tema "Emenda <AAAA-MM-DD>-<k> · <título>"`. An amendment that changes
-   `### Critérios de aceite` always exits `3`: it changes what the human asked for.
+   round with the Relator, `--tema "Emenda <AAAA-MM-DD>-<k> · <título>"`. The acceptance criteria are
+   the team's: an amendment that refines `### Critérios de aceite` and that the team approves exits `0`,
+   and the relato moves the card's anchor to the new criteria (`ancora_movida`, with the old and new
+   sha, and its own item in the ata). Only a decision that contradicts what the human asked (the card
+   body, the objective, the argument) exits `3`.
 3. `0` → the amendment is approved with the relato's decisions applied: update the `gm:spec` comment
    (PATCH, a dated note at the top of the amendment), `ata.mjs --relato`, `lembrar` (what, why, what
    was discarded), create or adjust the task the amendment calls for (file in `tasks/` and line in
@@ -466,7 +471,8 @@ the rest of the step runs as written. The argument may add stops; it never turns
 | Desvio da spec, decisão que caiu, emenda | passos `planejar`, `implementar` e `entregar` | **decide** pela equipe: proposta de emenda, painel da spec e Relator; aprovada, entra no `spec.md` e no `gm:spec` com nota datada, vai para a ata e a frente segue (`## Relator e ata`) |
 | Conteúdo privado num commit ou texto que ainda não saiu da máquina | qualquer | **decide**: refazer sem ele antes do push — só commit que nenhum remote tem (`git fetch --all`, depois `git ls-remote` em cada remote) e texto que nunca foi enviado por `gh`; já publicado, ou na dúvida, é `caso=e` |
 | Critério instável ou instalação viva que mudou durante o QA | passos `qa` e `entregar` | **decide**: uma reexecução; instável fora do card persistindo vira card de follow-up e a correção pelo `--criterio` |
-| Decisão da equipe que contradiz o pedido do humano, ou emenda que a equipe recusa duas vezes | `relator.mjs` sai `3`; `## Relator e ata` · `Emenda` | **para** — `caso=b`, com o trecho do pedido (ou as duas propostas recusadas) e as saídas |
+| Critérios de aceite refinados pela equipe (na spec ou numa emenda), sem decisão que contradiga o pedido | `relator.mjs` sai `0` com `ancora_movida`; `## Relator e ata` · `Emenda` | **decide** — os critérios são da equipe: o relato aprovado move a âncora, com o sha anterior e o novo, e o item vai à ata |
+| Decisão da equipe que contradiz o pedido do humano (o corpo do card, o objetivo, o argumento), spec sem a seção de critérios de aceite, ou emenda que a equipe recusa duas vezes | `relator.mjs` sai `3`; `## Relator e ata` · `Emenda` | **para** — `caso=b`, com o trecho do pedido (ou as duas propostas recusadas) e as saídas |
 | Teste vermelho depois das correções que a skill permite, ambiente que a esteira não provê, `CLAUDE.md` que não declara o que a skill exige | qualquer | **para**, com a saída que prova |
 | Merge na dev da PR do próprio card | passo `entregar` · `Merge dev` | **decide** quando o `merge-dev.mjs` devolve `merge` — inclusive com spec sensível por fail-closed ou por termo, num repo cujo `CLAUDE.md` em `origin/<base>` declara `Segundo humano: não`, quando o `seguranca` não deixou `alta` no painel da spec nem em rodada do código, o `dados` não deixou `alta` no painel da spec e passou nele onde é exigido: o freio é o item `[humano]` do `## Validação em dev` (G5), que o `merge-dev` confere; `reavaliar-spec`, `reavaliar-codigo`, `marcar-g5` e `atualizar` (inclusive conflito) a equipe resolve; `parar`: **para** com `caso=c`, dizendo a condição |
 | Base da PR em branch de outro card | passos `implementar` e `entregar` | **decide**: base `dev`; outra só com `Motivo da base:` na spec |
@@ -478,8 +484,9 @@ the rest of the step runs as written. The argument may add stops; it never turns
 | Propor algo que cria infraestrutura, move dado para fora da máquina ou do ambiente, mexe em acesso ou credencial, tem custo recorrente ou é difícil de desfazer | qualquer, e a conversa | **painel antes**: lança `arquiteto` e `seguranca` (os mandatos de `_papeis/`, ao lado de `_comum/`) como subagentes em paralelo, contexto novo, só leitura, e mostra a proposta já com os dois pareceres e o que mudou por causa deles |
 
 **The human is stopped only for:** (a) release to `main` and hotfix; (b) a team decision that
-contradicts what the human asked — the Relator flags it quoting the request, or the script sees an
-amendment change the acceptance criteria (`relator.mjs` exit `3`) —, an amendment the team refuses
+contradicts what the human asked — the Relator flags it quoting the request, or the script sees the
+spec lose its acceptance criteria (`relator.mjs` exit `3`); criteria the team refines are the team's —,
+an amendment the team refuses
 twice, or a target the argument does not name; (c) a Validação em Dev item only a human can do, or QA that cannot run; (d) the
 front's budget exceeded; (e) an irreversible action or one that leaves our control — deletion,
 credential, cloud cost, private data leaving the machine, a permission or account setting change.

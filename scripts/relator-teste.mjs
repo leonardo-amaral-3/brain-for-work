@@ -456,24 +456,57 @@ console.log("R3 / Âncora: adoção do gm:spec, critérios contra a âncora, tem
   const r2 = m.rodada("spec-feature", { produto: [["baixa", "b"]] });
   const s2 = m.relatar(r2, { tema: "Spec" });
   afirmar(s2.status === 0 && s2.saida.ancora === "gm:spec-na-adocao" && readFileSync(m.ancora(), "utf8") === ancoraAntes, "gm:spec editado depois não move a âncora");
-  // Critérios do artefato diferentes da âncora → toca_pedido, 3, mesmo sem nada a disputar (o Relator diria aplicar).
+  // Só crase e espaço diferentes → 0, e a âncora não se mexe.
+  writeFileSync(m.arqSpec, SPEC(CRIT_A_ESPACO));
+  const r4 = m.rodada("spec-feature", { produto: [["baixa", "b"]] });
+  const s4 = m.relatar(r4, { tema: "Spec" });
+  afirmar(s4.status === 0 && !s4.saida?.ancora_movida && readFileSync(m.ancora(), "utf8") === ancoraAntes, "só crase ou espaço diferente → 0, âncora parada");
+  // #218: critérios diferentes da âncora, aprovados pela equipe → 0, e a âncora vai para eles com o relato.
+  const shaAntes = JSON.parse(ancoraAntes).criterios_sha256;
   writeFileSync(m.arqSpec, SPEC(CRIT_B));
   const r3 = m.rodada("spec-feature", { produto: [["baixa", "b"]] });
   const s3 = m.relatar(r3, { tema: "Spec" });
-  const sint = s3.saida?.decisoes?.find((d) => d.id === `${r3}/pedido`);
-  afirmar(s3.status === 3 && s3.saida.toca_pedido === true && sint?.fechamento === "aguarda-humano" && sint.contradiz_pedido === true, `critérios diferentes da âncora → toca_pedido, saída 3 (${s3.status})`);
-  afirmar(readFileSync(m.ancora(), "utf8") === ancoraAntes, "um relato de tema Spec não move a âncora");
-  // Só crase e espaço diferentes → 0.
-  writeFileSync(m.arqSpec, SPEC(CRIT_A_ESPACO));
-  const r4 = m.rodada("spec-feature", { produto: [["baixa", "b"]] });
-  afirmar(m.relatar(r4, { tema: "Spec" }).status === 0, "só crase ou espaço diferente → 0");
+  const mov = s3.saida?.decisoes?.find((d) => d.id === `${r3}/ancora`);
+  const ancoraEquipe = JSON.parse(readFileSync(m.ancora(), "utf8"));
+  afirmar(s3.status === 0 && s3.saida.toca_pedido === false && s3.saida.ancora_movida?.de === shaAntes && s3.saida.ancora_movida?.para === s3.saida.criterios_sha256, `critérios refinados e aprovados pela equipe → 0, relato com ancora_movida (${s3.status} ${s3.stderr.trim().slice(0, 200)})`);
+  afirmar(mov?.fechamento === "consenso" && mov.contradiz_pedido === false && mov.decisao.includes(shaAntes.slice(0, 12)), "a decisão de mover a âncora vai no relato, por consenso, com o sha anterior");
+  afirmar(ancoraEquipe.origem === "equipe" && ancoraEquipe.relato === r3 && ancoraEquipe.anterior_sha256 === shaAntes && ancoraEquipe.criterios_sha256 === s3.saida.criterios_sha256, "a âncora movida grava origem equipe, o relato e o sha anterior");
+  const itAncora = ATA.itensDoRelato(s3.saida).find((x) => x.id === `${r3}/ancora`);
+  afirmar(!!itAncora && itAncora.fechamento === "consenso" && itAncora.decisao.includes(s3.saida.criterios_sha256.slice(0, 12)), "o movimento vira item da ata (ata.mjs --relato)");
+  const s3b = m.relatar(r3, { tema: "Spec" });
+  afirmar(s3b.status === 0 && JSON.stringify(JSON.parse(readFileSync(m.ancora(), "utf8"))) === JSON.stringify(ancoraEquipe), "a mesma rodada de novo → 0, sem mover outra vez");
+  afirmar(m.rodar(["--conferir-emendas", "--card", CARD, "--spec", m.arqSpec]).status === 0, "depois do movimento pela equipe, --conferir-emendas → 0");
   // Uma cópia só de `_esteira/` (sem peso/, scripts/ nem o resolvedor ao lado) roda o relator.
   const copia = join(m.dir, "copia", "skills", "_esteira");
   cpSync(ESTEIRA, copia, { recursive: true });
-  writeFileSync(m.arqSpec, SPEC(CRIT_B));
   const r5 = m.rodada("spec-feature", { produto: [["baixa", "b"]] });
   const s5 = m.relatar(r5, { tema: "Spec", script: join(copia, "relator.mjs") });
-  afirmar(s5.status === 3 && s5.saida?.toca_pedido === true, `relator.mjs roda de uma cópia só de _esteira/ (${s5.status} ${s5.stderr.trim().slice(0, 200)})`);
+  afirmar(s5.status === 0 && s5.saida?.toca_pedido === false, `relator.mjs roda de uma cópia só de _esteira/ (${s5.status} ${s5.stderr.trim().slice(0, 200)})`);
+  // Decisão que contradiz o pedido do humano, com critérios mudados → 3, e a âncora fica.
+  writeFileSync(m.arqSpec, SPEC(CRIT_A));
+  const rc = m.rodada("spec-feature", { arquiteto: [["alta", "x"]], "dev-dominio": [["media", "y"]] });
+  m.casos({ "relator:1": P1_DIVIDIDO(rc), "arquiteto:votos": voto("P1", "aplicar"), "dev-dominio:votos": voto("P1", "aplicar"), "relator:2": P2("P1", "aplicar", { contradiz_pedido: true, trecho_pedido: TRECHO_CARD }) });
+  const sc = m.relatar(rc, { tema: "Spec" });
+  afirmar(sc.status === 3 && !sc.saida?.ancora_movida && JSON.parse(readFileSync(m.ancora(), "utf8")).criterios_sha256 === ancoraEquipe.criterios_sha256, `decisão que contradiz o pedido, critérios mudados → 3, âncora parada (${sc.status})`);
+  // Artefato recusado pela equipe (P0 nao-aplicar) → 4, e a âncora fica.
+  const rr = m.rodada("spec-feature", { seguranca: [["alta", "a emenda abre um buraco"]], arquiteto: [] });
+  m.casos({
+    "relator:1": { decisoes: [], pontos: [], sobre_emenda: [`${rr}/seguranca-1`], sobre_emenda_papeis: ["arquiteto"], artefato: { porque: "a emenda troca o critério", descartado: "—" } },
+    "seguranca:votos": voto("P0", "nao-aplicar", "abre um buraco em a.txt:1"),
+    "arquiteto:votos": voto("P0", "nao-aplicar", "concordo"),
+    "relator:2": P2("P0", "nao-aplicar"),
+  });
+  const sr = m.relatar(rr, { tema: "Emenda 2026-12-03-9 · troca recusada" });
+  afirmar(sr.status === 4 && !sr.saida?.ancora_movida && JSON.parse(readFileSync(m.ancora(), "utf8")).criterios_sha256 === ancoraEquipe.criterios_sha256, `emenda recusada com critérios mudados → 4, âncora parada (${sr.status} ${sr.stderr.trim().slice(0, 200)})`);
+  // Spec que perdeu a seção `## Requisitos & critérios de aceite` → toca_pedido, 3, mesmo sem nada a disputar.
+  m.casos({});
+  writeFileSync(m.arqSpec, "# Spec\n\n## Requisitos\n\n- R1 — algo.\n\n## Technical Overview\n\nTexto.\n");
+  const rs = m.rodada("spec-feature", { produto: [["baixa", "b"]] });
+  const ss = m.relatar(rs, { tema: "Spec" });
+  const sint = ss.saida?.decisoes?.find((d) => d.id === `${rs}/pedido`);
+  afirmar(ss.status === 3 && ss.saida.toca_pedido === true && sint?.fechamento === "aguarda-humano" && sint.contradiz_pedido === true, `spec sem critérios de aceite → toca_pedido, saída 3 (${ss.status})`);
+  afirmar(JSON.parse(readFileSync(m.ancora(), "utf8")).criterios_sha256 === ancoraEquipe.criterios_sha256, "spec sem critérios não move a âncora");
+  writeFileSync(m.arqSpec, SPEC(CRIT_B));
 
   // A âncora apagada não renasce do gm:spec editado: o card já tem relatos que gravaram âncora → 2.
   rmSync(m.ancora());
@@ -507,7 +540,11 @@ console.log("Emenda: P0 recusado → 4; conferir emendas (recusa→aceite, sem r
 {
   const m = mundo();
   afirmar(m.rodar(["--ancorar", "--card", CARD, "--spec", m.arqSpec]).status === 0 && existsSync(m.ancora()), "--ancorar cria a âncora");
-  afirmar(m.rodar(["--ancorar", "--card", CARD, "--spec", m.arqSpec]).status === 2, "--ancorar de novo → 2 (a âncora já existe)");
+  const de2 = m.rodar(["--ancorar", "--card", CARD, "--spec", m.arqSpec]);
+  afirmar(de2.status === 0 && de2.saida?.criada === false, "--ancorar de novo com os mesmos critérios → 0, nada gravado");
+  writeFileSync(m.arqSpec, SPEC(CRIT_B));
+  afirmar(m.rodar(["--ancorar", "--card", CARD, "--spec", m.arqSpec]).status === 2, "--ancorar de novo com outros critérios → 2 (a âncora já existe)");
+  writeFileSync(m.arqSpec, SPEC(CRIT_A));
   const r = m.rodada("spec-feature", { seguranca: [["alta", "a emenda abre um buraco"]], produto: [["media", "texto"]], arquiteto: [] });
   m.casos({
     "relator:1": {
@@ -569,11 +606,12 @@ console.log("Âncora: --resposta-humana");
   m.rodar(["--ancorar", "--card", CARD, "--spec", m.arqSpec]);
   const antes = JSON.parse(readFileSync(m.ancora(), "utf8"));
   writeFileSync(m.arqSpec, SPEC(CRIT_B));
-  // A emenda que trocou os critérios saiu 3 (é ela que levou à parada respondida abaixo).
+  // A emenda que trocou os critérios com uma decisão que contradiz o pedido saiu 3 (é ela que levou à parada
+  // respondida abaixo); critérios refinados sem contradizer o pedido não param (#218).
   const temaEmenda = "Emenda 2026-12-03-1 · troca do critério";
-  m.casos({});
-  const rEmenda = m.rodada("spec-feature", { produto: [["baixa", "b"]] });
-  afirmar(m.relatar(rEmenda, { tema: temaEmenda }).status === 3, "a emenda que muda os critérios sai 3 (parada caso=b)");
+  const rEmenda = m.rodada("spec-feature", { arquiteto: [["alta", "x"]], "dev-dominio": [["media", "y"]] });
+  m.casos({ "relator:1": P1_DIVIDIDO(rEmenda), "arquiteto:votos": voto("P1", "aplicar"), "dev-dominio:votos": voto("P1", "aplicar"), "relator:2": P2("P1", "aplicar", { contradiz_pedido: true, trecho_pedido: TRECHO_CARD }) });
+  afirmar(m.relatar(rEmenda, { tema: temaEmenda }).status === 3, "a emenda que contradiz o pedido sai 3 (parada caso=b)");
   writeFileSync(m.arqSpec, `${SPEC(CRIT_B)}\n## Emendas\n\n### ${temaEmenda}\n`);
   const mover = (id) => m.rodar(["--ancorar", "--card", CARD, "--spec", m.arqSpec, "--resposta-humana", url(id)]);
   afirmar(mover(203).status === 2, "--resposta-humana com um gm:resumo posterior à parada → 2");
@@ -622,7 +660,8 @@ console.log("Âncora: fase de épico usa a do pai; sem âncora possível na conf
   m.casos({});
   const r = m.rodada("spec-feature", { produto: [["baixa", "b"]] });
   const s = m.relatar(r, { tema: "Emenda 2026-12-03-1 · troca" });
-  afirmar(s.status === 3 && s.saida?.ancora === "gm:spec-na-adocao", `fase: emenda tem âncora (a do pai) e a guarda vale (${s.status} ${s.stderr.trim().slice(0, 200)})`);
+  afirmar(s.status === 0 && s.saida?.ancora === "gm:spec-na-adocao" && s.saida.ancora_movida?.card === `${OWNER}/${REPO}#8`, `fase: emenda tem âncora (a do pai) e a equipe a move (${s.status} ${s.stderr.trim().slice(0, 200)})`);
+  afirmar(JSON.parse(readFileSync(doPai, "utf8")).origem === "equipe" && !existsSync(m.ancora()) && conferir().status === 0, "fase: o movimento grava a âncora do pai, e a conferência passa");
   // Sem gm:spec-ref, o pai não conta: sem âncora possível → 2, com a saída que o diz.
   const m2 = mundo({ issues, comentarios: { 8: comentarios[8] } });
   const c2 = m2.rodar(["--conferir-emendas", "--card", CARD, "--spec", m2.arqSpec]);

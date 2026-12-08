@@ -15,11 +15,16 @@
 // em `<git-common-dir>/esteira/relatos/<id>.json` (fora da rodada: lá viraria parecer). Rodada sem divergência
 // e sem achado `alta` fecha pelo script, sem executor (`atalho: true`).
 //
-// Códigos do modo de rodada: 0 relato válido · 3 alguma decisão contradiz o pedido, ou os critérios de aceite
-// mudaram (`toca_pedido`) · 4 emenda recusada pela equipe · 1 executor falhou ou devolveu saída inválida duas
+// Códigos do modo de rodada: 0 relato válido · 3 alguma decisão contradiz o pedido, ou a spec ficou sem a
+// seção de critérios de aceite (`toca_pedido`) · 4 emenda recusada pela equipe · 1 executor falhou ou devolveu saída inválida duas
 // vezes, ou segredo no pedido ou no relato · 2 uso ou ambiente.
 // `--conferir-emendas`: 0 tudo coberto · 1 emenda sem relato aprovado (ou parada) · 5 critérios mudaram · 2 uso.
-// `--ancorar`: 0 âncora criada ou movida · 2 uso (âncora já existe, resposta que não vale).
+// `--ancorar`: 0 âncora criada, movida ou já igual à spec · 2 uso (âncora diferente já existe, resposta que não vale).
+//
+// Os critérios de aceite são da equipe (#218): a rodada de spec (inclusive emenda) que a equipe aprova (código
+// 0) com critérios diferentes da âncora move a âncora para eles (`origem: equipe`, o relato que decidiu, o sha
+// anterior e o novo), e a decisão vai para a ata. O que continua parando é a guarda do pedido do humano: decisão
+// que contradiz o corpo do card ou o argumento (`contradiz_pedido`), e spec que perdeu a seção de critérios.
 //
 // O Relator e os votos rodam só com Claude (TD-4), sem o brain (`sem_brain: true`), pelo executor do painel.
 // Este arquivo só importa de `_esteira/` e `_esteira/lib/` (a instalação leva só essas pastas).
@@ -834,7 +839,8 @@ export async function relatar(o, { gh = ghPadrao, env = process.env } = {}) {
     }
     if (!relatoValido(r, o.rodada)) throw new ErroDeUso(`relato existente inválido: ${arquivo}`);
     if (r.pedido_sha256 !== pedido.sha || r.tema !== o.tema) throw new ErroDeUso("rodada já relatada com outro pedido ou tema: rode o painel de novo");
-    return { relato: r, codigo: codigoDoRelato(r) };
+    // Uma queda entre gravar o relato e mover a âncora: a nova chamada termina o movimento.
+    return { relato: r, codigo: codigoDoRelato(r), avisos: avisosDaAncora(moverAncoraPelaEquipe({ relatos, relato: r, agora })) };
   };
   if (existsSync(arquivo)) return jaRelatado();
 
@@ -905,22 +911,45 @@ export async function relatar(o, { gh = ghPadrao, env = process.env } = {}) {
   // 7. Calcular.
   const { decisoes, pontos, artefato } = calcular({ ctx, p1, votosPorPonto, p2 });
 
-  // 7a. Guarda do pedido.
+  // 7a. Guarda do pedido. Os critérios de aceite são da equipe (#218): critérios diferentes da âncora numa rodada
+  // que a equipe aprova movem a âncora (abaixo, depois de gravar o relato). Só a spec sem a seção de critérios
+  // para aqui; a decisão que contradiz o pedido do humano já veio marcada do Relator (`contradiz_pedido`).
   const criterios = ehSpec ? hashCriterios(textoArtefato) : null;
-  const tocaPedido = ehSpec && !!ancora && criterios !== ancora.criterios_sha256;
+  const criteriosMudaram = ehSpec && !!ancora && criterios !== ancora.criterios_sha256;
+  const tocaPedido = criteriosMudaram && criterios === null;
+  let ancoraMovida = null;
   if (tocaPedido) {
     decisoes.push({
       id: `${o.rodada}/pedido`,
       achados: [],
       ponto: null,
-      tema: "A emenda muda requisitos ou critérios de aceite",
+      tema: "A spec ficou sem critérios de aceite",
       decisao: "aguardar o humano",
-      porque: `Os critérios de aceite do artefato (sha256 ${criterios ? criterios.slice(0, 12) : "ausente"}) não batem com a âncora do card (sha256 ${ancora.criterios_sha256.slice(0, 12)}): muda o que o humano pediu.`,
+      porque: `O artefato não tem a seção de critérios de aceite que a âncora do card guarda (sha256 ${ancora.criterios_sha256.slice(0, 12)}): sem ela não há como conferir o que o humano pediu.`,
       descartado: "—",
       fechamento: "aguarda-humano",
       votos: ctx.papeis.map((papel) => ({ papel, voto: "sem-objecao" })),
       voto_vencido: [],
       contradiz_pedido: true,
+      trecho_pedido: null,
+      origem_trecho: null,
+      trecho_pedido_sha256: null,
+      escolha_de_produto: false,
+    });
+  } else if (criteriosMudaram && artefato.aprovado !== false && !decisoes.some((d) => d.contradiz_pedido === true)) {
+    ancoraMovida = { card: ehTexto(ancora.card) ? ancora.card : card.texto, de: ancora.criterios_sha256, para: criterios };
+    decisoes.push({
+      id: `${o.rodada}/ancora`,
+      achados: [],
+      ponto: null,
+      tema: "Critérios de aceite refinados pela equipe",
+      decisao: `Mover a âncora dos critérios de aceite de sha256 ${ancoraMovida.de.slice(0, 12)} para ${ancoraMovida.para.slice(0, 12)}`,
+      porque: `A equipe aprovou o artefato com os critérios refinados, sem decisão que contradiga o pedido do humano; os critérios são da equipe e a âncora passa a ser os do relato \`${o.rodada}\`.`,
+      descartado: "Parar para o humano decidir critérios que a equipe definiu (regra anterior ao #218).",
+      fechamento: "consenso",
+      votos: ctx.papeis.map((papel) => ({ papel, voto: "sem-objecao" })),
+      voto_vencido: [],
+      contradiz_pedido: false,
       trecho_pedido: null,
       origem_trecho: null,
       trecho_pedido_sha256: null,
@@ -960,6 +989,7 @@ export async function relatar(o, { gh = ghPadrao, env = process.env } = {}) {
     criterios_sha256: criterios,
     ancora_sha256: ancora ? ancora.criterios_sha256 : null,
     ancora: ancora ? (ancora.origem === "gm:spec-na-adocao" ? "gm:spec-na-adocao" : "arquivo") : null,
+    ...(ancoraMovida ? { ancora_movida: ancoraMovida } : {}),
     gravado_em: agora.toISOString(),
     pareceres_sha256: pareceresSha,
     atalho: semDisputa,
@@ -982,7 +1012,44 @@ export async function relatar(o, { gh = ghPadrao, env = process.env } = {}) {
     if (e.code === "EEXIST") return jaRelatado();
     throw e;
   }
-  return { relato, codigo: codigoDoRelato(relato) };
+  // 10. A âncora segue o relato aprovado (#218): só depois de ele existir, imutável, como prova de quem decidiu.
+  return { relato, codigo: codigoDoRelato(relato), avisos: avisosDaAncora(moverAncoraPelaEquipe({ relatos, relato, agora })) };
+}
+
+/**
+ * Move a âncora para os critérios de um relato aprovado pela equipe (#218), quando o relato traz
+ * `ancora_movida` e o código dele é 0. Idempotente: âncora já nos critérios novos → nada; âncora que já não é
+ * a que o relato viu (outro movimento no meio) → não mexe e devolve `conflito` (o `--conferir-emendas` pega a
+ * diferença depois). Grava `origem: equipe`, o relato e o sha anterior.
+ */
+export function moverAncoraPelaEquipe({ relatos, relato, agora }) {
+  const m = relato?.ancora_movida;
+  if (!m || codigoDoRelato(relato) !== 0 || !ehSha(m.de) || !ehSha(m.para) || !ehTexto(m.card)) return null;
+  const card = lerCardAta(m.card);
+  const arquivo = arquivoDaAncora(relatos, card);
+  const atual = lerAncoraDoArquivo(arquivo);
+  if (atual.criterios_sha256 === m.para) return { movida: false, ancora: atual };
+  if (atual.criterios_sha256 !== m.de) return { movida: false, conflito: true, ancora: atual };
+  const nova = {
+    versao: 1,
+    card: card.texto,
+    criterios_sha256: m.para,
+    origem: "equipe",
+    gravado_em: agora.toISOString(),
+    anterior_sha256: m.de,
+    relato: relato.rodada,
+    tema: relato.tema,
+  };
+  const tmp = `${arquivo}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(nova, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+  renameSync(tmp, arquivo);
+  return { movida: true, ancora: nova };
+}
+
+function avisosDaAncora(r) {
+  if (!r) return [];
+  if (r.conflito) return [`âncora não movida: ela mudou desde a rodada (agora sha256 ${r.ancora.criterios_sha256.slice(0, 12)}); o --conferir-emendas confere a spec contra ela`];
+  return r.movida ? [`âncora dos critérios movida pela equipe para sha256 ${r.ancora.criterios_sha256.slice(0, 12)} (relato ${r.ancora.relato})`] : [];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1081,7 +1148,12 @@ export async function ancorar(o, { gh = ghPadrao, env = process.env } = {}) {
   const arquivo = arquivoDaAncora(relatos, card);
 
   if (!o.respostaHumana) {
-    if (existsSync(arquivo)) throw new ErroDeUso(`a âncora do card já existe (${arquivo}): só uma resposta humana a uma PARADA caso=b a move (--resposta-humana <url>)`);
+    if (existsSync(arquivo)) {
+      // A rodada aprovada já levou a âncora para estes critérios (#218): nada a gravar.
+      const atual = lerAncoraDoArquivo(arquivo);
+      if (atual.criterios_sha256 === sha) return { saida: { ok: true, movida: false, criada: false, ancora: atual }, codigo: 0 };
+      throw new ErroDeUso(`a âncora do card já existe com outros critérios (${arquivo}): ela se move pelo relato aprovado da equipe numa rodada da spec, ou por uma resposta humana a uma PARADA caso=b (--resposta-humana <url>)`);
+    }
     const ancora = { versao: 1, card: card.texto, criterios_sha256: sha, origem: "especificar", gravado_em: agora.toISOString() };
     try {
       gravarNovo(arquivo, ancora);
@@ -1206,7 +1278,8 @@ export async function main(argv, deps = {}) {
       process.stdout.write(JSON.stringify(saida) + "\n");
       return codigo;
     }
-    const { saida, codigo, relato } = o.modo === "ancorar" ? await ancorar(o, deps) : await relatar(o, deps);
+    const { saida, codigo, relato, avisos = [] } = o.modo === "ancorar" ? await ancorar(o, deps) : await relatar(o, deps);
+    for (const a of avisos) process.stderr.write(`${a}\n`);
     process.stdout.write(JSON.stringify(relato ?? saida, null, 2) + "\n");
     return codigo;
   } catch (e) {

@@ -2946,6 +2946,18 @@ console.log("#174: emenda repetida, teto por unidade e retomada");
   afirmar(u.caso === "d" && sessoesDe(mu, "emenda").length === 3, `teto de emendas sobrevive à retomada (${u.caso}: ${u.motivo}; ${sessoesDe(mu, "emenda").length} sessões)`);
 }
 {
+  // #218: a sessão de emenda para; reaberta, a task repropõe o mesmo arquivo e ele não conta como repetido (a
+  // emenda nunca foi aplicada).
+  const nome = "5-t2-20261203T000000.md";
+  const mu = mundoEmenda({ claude: { comportamento: { "implement:5:2": { acao: "emenda", nome, vezes: 2 }, "emenda:5": { acao: "parada", caso: "c", motivo: "emenda parou", vezes: 1 } } } });
+  mu.iniciar();
+  let u = unidade(await esperarCondutor(mu, 5, 90000), 5);
+  afirmar(u.resultado === "parada" && u.motivo === "emenda parou" && !(u.emendasTratadas || []).length, `a sessão de emenda que parou não marca a proposta como tratada (${u.motivo}; ${JSON.stringify(u.emendasTratadas)})`);
+  mu.iniciar(["--reabrir"]);
+  u = unidade(await esperarCondutor(mu, 5, 90000), 5);
+  afirmar(!/^emenda repetida/.test(u.motivo || "") && sessoesDe(mu, "emenda").length === 2 && (u.emendasTratadas || []).some((a) => a.endsWith(`/${nome}`)), `reaberta, a mesma proposta abre outra sessão de emenda e fica tratada (${u.resultado}: ${u.motivo || ""}; ${sessoesDe(mu, "emenda").length} sessões)`);
+}
+{
   const mu = mundoEmenda({ claude: { comportamento: { "implement:5:3": { acao: "emenda", rascunho: true } } } });
   mu.iniciar();
   const u = unidade(await esperarCondutor(mu, 5, 90000), 5);

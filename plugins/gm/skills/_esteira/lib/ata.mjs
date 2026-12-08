@@ -268,7 +268,7 @@ export function itensDoRelato(relato) {
     const contradiz = d.contradiz_pedido === true;
     if (contradiz) {
       const trecho = trechoPublicavel(d);
-      porque += trecho ? ` Contradiz o pedido — ${trecho}.` : " Contradiz o pedido: os critérios de aceite deixaram de bater com a âncora.";
+      porque += trecho ? ` Contradiz o pedido — ${trecho}.` : " Contradiz o pedido (guarda dos critérios de aceite).";
     }
     const votos = Array.isArray(d.votos) && d.votos.length > 0 ? d.votos : papeis.map((papel) => ({ papel, voto: "sem-objecao" }));
     itens.push({

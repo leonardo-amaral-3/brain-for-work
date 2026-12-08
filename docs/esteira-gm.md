@@ -113,13 +113,16 @@ fatiado pelos seus `## Pontos`, qualquer que seja o tamanho.
 emenda **reescreve no corpo** cada seção que ela muda e registra, numa seção `## Emendas` no fim (um
 `### Emenda …` por emenda), a data, o que mudou e quais seções reescreveu; nunca é só uma nota anexada
 que contradiz o corpo. A spec publicada nunca vira mentira histórica. Quem aprova a emenda é a equipe,
-não o humano (`## O Relator e a ata`); só para em `PARADA caso=b` a emenda que muda os `### Critérios
-de aceite` ou que a equipe recusa duas vezes.
+não o humano (`## O Relator e a ata`), e os `### Critérios de aceite` também são dela; só para em
+`PARADA caso=b` a emenda que contradiz o pedido do humano ou que a equipe recusa duas vezes.
 
 Escolha de produto que card, spec, argumento e decisões registradas não respondem também não para: a
 sessão escolhe, escreve em `## Technical Decisions` marcada `Escolha de produto`, com as duas saídas, e
 o painel e o Relator decidem. Depois de publicar o `gm:spec`, o passo grava a **âncora** dos critérios
-de aceite (`relator.mjs --ancorar`), contra a qual toda emenda futura é comparada. Numa
+de aceite (`relator.mjs --ancorar`), contra a qual toda emenda futura é comparada. Os critérios são
+**da equipe**, não do humano: a rodada de spec ou de emenda que a equipe aprova (relator `0`) com
+critérios refinados move a âncora sozinha (`origem: equipe`, o relato que decidiu, o sha anterior e o
+novo, e um item na ata). Numa
 re-especificação que responde a uma `PARADA caso=b`, a âncora anda **antes** do painel, com a resposta
 do humano (`--resposta-humana`); sem isso, toda rodada do Relator compararia os critérios novos com a
 âncora velha e pararia de novo. Card de fase de um épico usa a âncora do pai, dono do `gm:spec`.
@@ -399,8 +402,10 @@ da rodada, onde viraria parecer. O pedido do humano o script monta sozinho, do c
 `<git-common-dir>/esteira/pedidos/`, nunca na árvore de trabalho.
 
 Pelo código de saída: `0` relato válido, o passo aplica as decisões e segue; `3` alguma decisão
-**contradiz o pedido do humano** — o Relator a marca citando o trecho literal do pedido, ou o script
-vê os `### Critérios de aceite` da spec deixarem de bater com a âncora — e vira `PARADA caso=b`; `4`
+**contradiz o pedido do humano** — o Relator a marca citando o trecho literal do pedido do card, do pai
+ou do argumento, ou o script vê a spec perder a seção de critérios de aceite — e vira `PARADA caso=b`;
+critérios diferentes da âncora numa rodada aprovada não param: o relato grava `ancora_movida` e a
+âncora vai para eles (#218); `4`
 emenda recusada pela equipe; `1` o executor falhou duas vezes (uma nova tentativa, depois `caso=c`);
 `2` uso ou ambiente.
 
@@ -423,7 +428,10 @@ proposta em `## Emendas` do `spec.md` (o que a spec decidia, o que o código mos
 seções afetadas), roda o painel da spec sobre ela e fecha a rodada com o Relator. Aprovada (`0`), a
 emenda entra no `gm:spec` com nota datada, vai para a ata e para o `lembrar`, ganha a task que pedir, e
 a frente segue. Recusada (`4`), a proposta volta **uma** vez refeita, com id novo; a segunda recusa é
-`PARADA caso=b`. A que muda os critérios de aceite sai `3` sempre: muda o que o humano pediu.
+`PARADA caso=b`. A que refina os critérios de aceite e é aprovada move a âncora com ela: os critérios
+são da equipe. Sai `3` só a que contradiz o pedido do humano (o corpo do card, o objetivo, o argumento).
+O condutor só conta a proposta como tratada quando a sessão `--emenda` não parou: a task que a repropõe
+depois do `--reabrir` não cai em "emenda repetida".
 
 Em modo task a sessão não emenda: grava a proposta em `<git-common-dir>/esteira/emendas/`, desfaz só
 o que ela mesma escreveu e fecha `PROXIMO: passo:implementar <pasta> --card <n> --emenda <arquivo>`.
@@ -537,7 +545,7 @@ O humano é chamado em cinco casos, e a lista não cresce por conveniência:
 | Caso | Quando |
 |---|---|
 | **a** | release ou hotfix: produção é do humano |
-| **b** | decisão da equipe que contradiz o pedido do humano (`relator.mjs` sai `3`), emenda que a equipe recusa duas vezes, ou alvo que o argumento não nomeia |
+| **b** | decisão da equipe que contradiz o pedido do humano (`relator.mjs` sai `3`; critérios de aceite refinados pela equipe não contam), emenda que a equipe recusa duas vezes, ou alvo que o argumento não nomeia |
 | **c** | teste ou QA que não dá para rodar ou que está vermelho, ambiente quebrado, `CLAUDE.md` que não declara o que o passo exige, merge que espera o humano |
 | **d** | orçamento da frente estourado |
 | **e** | ação irreversível: apagar, credencial, custo de nuvem, dado privado saindo da máquina, mudança de permissão |
