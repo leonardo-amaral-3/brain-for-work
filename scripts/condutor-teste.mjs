@@ -893,6 +893,47 @@ console.log("unidades: fase como alvo direto, e card sem épico");
   afirmar(e2.unidades.length === 1 && unidade(e2, 5).resultado === "parada" && unidade(e2, 5).motivo === "branch da unidade não declarada", "card sem branch declarada nem branch remota → parada: branch da unidade não declarada");
 }
 
+console.log("#211: fase cujo épico pai mora noutro repo");
+{
+  const { paiDoParent } = await import(pathToFileURL(CONDUTOR).href);
+  const pai = paiDoParent({ number: 2294, repository_url: "https://api.github.com/repos/ICSF-Solutions/modulo-processos" }, "ICSF-Solutions/processos-criticas");
+  afirmar(igual(pai, { repo: "ICSF-Solutions/modulo-processos", n: 2294 }), "paiDoParent: o repo do pai vem do repository_url do /parent");
+  afirmar(igual(paiDoParent({ number: 7 }, "o/r"), { repo: "o/r", n: 7 }) && paiDoParent({}, "o/r") === null, "paiDoParent: sem repository_url → o repo da fase; sem number → null");
+
+  // A fase #79 deste repo tem o pai own/outro#78, com as sub-issues own/outro#300, 77 e 79, nessa ordem. Neste repo,
+  // #78 não existe, e um planning/78-outra/ na dev é de outro número: nem as irmãs nem a spec se leem aqui. Irmãs de
+  // dois repos: a fase é a posição na lista do GitHub (f3), e não a dos números (77, 79, 300 daria f2).
+  const mu = mundo({
+    issues: {
+      "77": { parent: { repo: "own/outro", number: 78 } },
+      "79": { parent: { repo: "own/outro", number: 78 } },
+      "own/outro#78": { number: 78, title: "épico de fora", state: "OPEN", labels: ["épico"], subs: ["own/outro#300", 77, 79] },
+    },
+    comentarios: { "79": ["<!-- gm:spec-ref -->\nBranch: feat/79-fase-um\n"] },
+    claude: { comportamento: { "plan-tasks": { acao: "parada", motivo: "teste do pai de fora" } } },
+  });
+  mkdirSync(join(mu.checkout, "planning", "78-outra"), { recursive: true });
+  writeFileSync(join(mu.checkout, "planning", "78-outra", "spec.md"), "# spec de outro #78, deste repo\n");
+  git(mu.checkout, "add", "-A");
+  git(mu.checkout, "commit", "-q", "-m", "spec de outro 78");
+  git(mu.checkout, "push", "-q", "origin", "dev");
+  const pl = join(mu.ws, "planning", "78-epico");
+  mkdirSync(pl, { recursive: true });
+  writeFileSync(join(pl, "spec.md"), "# spec do épico de fora\n");
+  iniciarFrente(mu, 79);
+  const est = await esperarCondutor(mu, 79);
+  const u = unidade(est, 79);
+  const log = readFileSync(join(mu.estadoDir(79), "frente.log"), "utf8");
+  afirmar(!/Not Found|HTTP 404/.test(log), `o condutor não cai em 404 nas irmãs (${log.split("\n").filter((l) => /Not Found|HTTP 404/.test(l)).join(" | ").slice(0, 300) || u?.motivo})`);
+  afirmar(u && u.pai === 78 && u.paiRepo === "own/outro" && u.fase === "f3", `a unidade guarda o pai com o repo e a fase pela ordem da lista de lá (pai ${u?.pai}, ${u?.paiRepo}, ${u?.fase})`);
+  const chamadas = readFileSync(join(mu.falso, "gh-chamadas.log"), "utf8");
+  afirmar(chamadas.includes("repos/own/outro/issues/78/sub_issues") && !chamadas.includes(`repos/${OWNER}/${REPO}/issues/78/sub_issues`), "as irmãs se leem em repos/<repo do pai>/issues/<pai>/sub_issues");
+  afirmar(est.spec === join(pl, "spec.md"), `a spec é a do workspace, e não o planning/78-outra do repo da fase (${est.spec})`);
+  afirmar(!existsSync(join(mu.ws, `${REPO}-79-fase-um`, "planning", "78-epico")) && !git(join(mu.ws, `${REPO}-79-fase-um`), "log", "--format=%s", "origin/dev..HEAD").includes("docs(planning)"), "a spec de outro repo não vai para a branch da fase");
+  const prompts = readdirSync(mu.estadoDir(79)).filter((f) => f.startsWith("prompt-79-"));
+  afirmar(prompts.some((f) => readFileSync(join(mu.estadoDir(79), f), "utf8").includes("fase do épico own/outro#78")), "o despacho cita o pai com o repo (own/outro#78)");
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Estações e sessão filha (task 4)
 const CARDS_EPICO = {

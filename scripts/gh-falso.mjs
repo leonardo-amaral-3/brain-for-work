@@ -10,6 +10,7 @@
 //                            foraDoBoard: cards sem item em projeto nenhum (projectItems vazio)
 //   issues.json              {"<n>": {number, title, state, labels: [nomes], body, parent, subs: [n],
 //                             author, authorAssociation, autor}}; `parent` é <n> (mesmo repo) ou {repo, number};
+//                             `subs` aceita "<owner>/<repo>#<n>" para a sub-issue de outro repo;
 //                             a issue de outro repo mora na chave "<owner>/<repo>#<n>" (só leitura)
 //                            autor: o author_association da issue no REST (padrão "OWNER")
 //   comentarios/<n>.json     [{id, body, user, author, authorAssociation}]                  (mutável)
@@ -23,7 +24,7 @@
 // A superfície é a que o condutor usa:
 //   issue view <n> --repo R --json …   (com `author`, `authorAssociation` e `parent` {number, url} além do resto)
 //   api repos/R/issues/<n>     → {number, state, author_association}
-//   api repos/R/issues/<n>/sub_issues | /parent | /comments
+//   api repos/R/issues/<n>/sub_issues | /parent | /comments   (o /parent com `repository_url`; R de fora → "<R>#<n>")
 //   api -X POST repos/R/issues/<n>/comments -F body=@arquivo   (o ensaio: resumos do condutor, paradas com marcador)
 //   api -X PATCH repos/R/issues/comments/<id> -F body=@arquivo
 //   api graphql -f query=…   (projectItems com id e, se pedido, sev:fieldValueByName(name:"Severidade") /
@@ -225,16 +226,28 @@ if (cmd === "api") {
     saida({ number: i.number, state: i.state === "closed" || i.state === "CLOSED" ? "closed" : "open", author_association: i.autor || "OWNER" });
   }
 
-  const m = /^repos\/[^/]+\/[^/]+\/issues\/(\d+)\/(sub_issues|parent|comments)$/.exec(alvo || "");
-  if (m && metodo === "GET" && !(m[2] === "comments" && !issues[m[1]])) {
-    const i = issue(m[1]);
-    if (m[2] === "sub_issues") saida((i.subs || []).map((n) => ({ number: n, state: issue(n).state, title: issue(n).title })));
-    if (m[2] === "parent") {
-      if (!i.parent) falha("gh: Not Found (HTTP 404)");
-      saida({ number: i.parent });
-    }
-    saida(comentarios(m[1]).map(comoRest(m[1])));
+  // `sub_issues` e `parent` olham o repo do caminho (#211): o repo do teste lê o número; outro repo lê a issue
+  // `"<owner>/<repo>#<n>"` do estado, e 404 sem ela, como o GitHub. As duas respostas levam `repository_url`.
+  const mRepo = /^repos\/([^/]+\/[^/]+)\/issues\/(\d+)\/(sub_issues|parent)$/.exec(alvo || "");
+  if (mRepo && metodo === "GET") {
+    const doTeste = `${config.owner || "own"}/${config.repo || "repo"}`;
+    const [, repoPedido, numero, oQue] = mRepo;
+    const i = repoPedido === doTeste ? issue(numero) : issues[`${repoPedido}#${numero}`] || falha("gh: Not Found (HTTP 404)");
+    const daApi = (repo) => `https://api.github.com/repos/${repo}`;
+    // Uma sub-issue é <n> (repo do teste) ou "<owner>/<repo>#<n>" (outro repo), na ordem em que está no estado.
+    const sub = (s) => {
+      const m = /^(.+)#(\d+)$/.exec(String(s));
+      if (!m) return { number: Number(s), state: issue(s).state, title: issue(s).title, repository_url: daApi(doTeste) };
+      const de = issues[String(s)] || {};
+      return { number: Number(m[2]), state: de.state || "OPEN", title: de.title || `card ${s}`, repository_url: daApi(m[1]) };
+    };
+    if (oQue === "sub_issues") saida((i.subs || []).map(sub));
+    if (!i.parent) falha("gh: Not Found (HTTP 404)");
+    const pai = typeof i.parent === "object" ? i.parent : { repo: doTeste, number: i.parent };
+    saida({ number: pai.number, repository_url: daApi(pai.repo) });
   }
+  const m = /^repos\/[^/]+\/[^/]+\/issues\/(\d+)\/comments$/.exec(alvo || "");
+  if (m && metodo === "GET" && issues[m[1]]) saida(comentarios(m[1]).map(comoRest(m[1])));
   // Comentários de um número que não é issue do estado (o de uma PR): lista o que houver, sem 404.
   const mPr = /^repos\/[^/]+\/[^/]+\/issues\/(\d+)\/comments$/.exec(alvo || "");
   if (mPr && metodo === "GET") saida(comentarios(mPr[1]).map(comoRest(mPr[1])));
