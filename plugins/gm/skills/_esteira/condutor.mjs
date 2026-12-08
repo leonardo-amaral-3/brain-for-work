@@ -644,7 +644,13 @@ class Condutor {
   // linha → origin/<base> (git ls-tree), checkout/planning, <workspace>/planning.
   // Atenção: a busca pode gravar. Com `est.spec` na cópia de <dir>/spec e a raiz declarada fora do checkout, o
   // specNaRaizDeclarada leva a pasta para a raiz quando ela ainda não está lá (#201); é a única escrita daqui.
-  localizarSpec(n) {
+  //
+  // `repoDoPai` (#211): a spec é a de um épico pai que mora noutro repo. O número `n` é de lá, e não do repo da fase:
+  // a árvore e o checkout da fase (e a raiz `Specs` declarada dentro dele) ficam de fora, porque lá `planning/<n>-*`
+  // seria de outra issue. Sobram a raiz declarada fora do checkout, o `planning/` do checkout do repo do pai no
+  // workspace (`<workspace>/<repo>`, o lugar mais específico) e, por último, `<workspace>/planning`, sempre como
+  // "workspace": a spec de outro repo nunca é copiada para a branch da fase. O log diz de onde ela veio.
+  localizarSpec(n, repoDoPai = null) {
     const { checkout, workspace, base } = this.est;
     const dePasta = (caminho) => ({ caminho, pasta: basename(dirname(caminho)) });
     if (this.est.spec && existsSync(this.est.spec)) {
@@ -656,6 +662,11 @@ class Condutor {
     if (lugar.rel === null) {
       const fora = achar(lugar.raiz, n);
       return fora ? { ...dePasta(fora), planejamento: "workspace" } : null;
+    }
+    if (this.deOutroRepo(repoDoPai)) {
+      const noWs = achar(join(workspace, repoDoPai.split("/")[1], "planning"), n) ?? achar(join(workspace, "planning"), n);
+      if (noWs) log(`spec do épico ${repoDoPai}#${n} (pai noutro repo): ${noWs}`);
+      return noWs ? { ...dePasta(noWs), planejamento: "workspace" } : null;
     }
     const rel = lugar.rel;
     const tree = git(checkout, "ls-tree", "-r", "--name-only", `origin/${base}`, ...(rel ? [`${rel}/`] : []));
@@ -751,17 +762,27 @@ class Condutor {
     return doBoard.map((x) => x?.fieldValueByName?.text || "").find((t) => t.trim()) || "";
   }
 
-  // Lê o alvo: o card, se é épico (label `épico`) e quais são as sub-issues, e o pai (fase de um épico).
+  // `owner/repo` diferente do repo do card (o GitHub não distingue maiúsculas no nome).
+  deOutroRepo(repo) {
+    return Boolean(repo) && repo.toLowerCase() !== this.card.repoCompleto.toLowerCase();
+  }
+
+  // Lê o alvo: o card, se é épico (label `épico`) e quais são as sub-issues, e o pai (fase de um épico). O pai é
+  // `{ repo, n }` (#211): o épico pode morar noutro repo, e as irmãs e a spec se leem lá.
   lerContexto() {
     const n = this.card.n;
     const r = this.card.repoCompleto;
     const issue = ghJson("issue", "view", String(n), "--repo", r, "--json", "number,title,state,labels,body");
     const epico = (issue.labels || []).some((l) => /^[eé]pico$/i.test(l.name));
-    const subs = epico ? ghJson("api", `repos/${r}/issues/${n}/sub_issues`).sort((a, b) => a.number - b.number) : [];
+    const subs = epico ? lerSubIssues(r, n) : [];
     let pai = null;
     if (!epico || subs.length === 0) {
       const p = gh("api", `repos/${r}/issues/${n}/parent`);
-      if (p.status === 0) pai = JSON.parse(p.stdout).number;
+      if (p.status === 0) {
+        const resposta = JSON.parse(p.stdout);
+        pai = paiDoParent(resposta, r);
+        if (pai && resposta.repository_url && !repoDaUrlDaApi(resposta.repository_url)) log(`#${n}: repository_url do pai fora do formato da API; o pai fica no repo da fase`);
+      }
     }
     return { epico: epico && subs.length > 0, subs, pai };
   }
@@ -774,13 +795,15 @@ class Condutor {
     const r = this.card.repoCompleto;
     const comRef = (card) => this.comentarios(card).find((c) => c.body.includes("<!-- gm:spec-ref -->"))?.body || null;
     if (!ctx.epico) {
-      if (!ctx.pai) return [{ card: n, pai: null, fase: null, specRef: null }];
-      const irmas = ghJson("api", `repos/${r}/issues/${ctx.pai}/sub_issues`).sort((a, b) => a.number - b.number);
-      const idx = irmas.findIndex((x) => x.number === n);
-      return [{ card: n, pai: ctx.pai, fase: idx >= 0 ? `f${idx + 1}` : null, specRef: comRef(n) }];
+      if (!ctx.pai) return [{ card: n, pai: null, paiRepo: null, fase: null, specRef: null }];
+      // As irmãs se leem no repo do pai; uma irmã de outro repo tem número de lá, e só conta a deste repo (#211).
+      const irmas = lerSubIssues(ctx.pai.repo, ctx.pai.n);
+      const idx = irmas.findIndex((x) => x.number === n && !this.deOutroRepo(repoDaUrlDaApi(x.repository_url)));
+      const paiRepo = this.deOutroRepo(ctx.pai.repo) ? ctx.pai.repo : null;
+      return [{ card: n, pai: ctx.pai.n, paiRepo, fase: idx >= 0 ? `f${idx + 1}` : null, specRef: comRef(n) }];
     }
     return ctx.subs.map((s, i) => {
-      const u = { card: s.number, pai: n, fase: `f${i + 1}`, specRef: null };
+      const u = { card: s.number, pai: n, paiRepo: null, fase: `f${i + 1}`, specRef: null };
       if (s.state !== "OPEN") return { ...u, pulada: "fechada" };
       const ref = comRef(s.number);
       if (!ref) return { ...u, pulada: "não promovida" };
@@ -798,7 +821,7 @@ class Condutor {
     for (const d of descobertas) {
       const antiga = porCard.get(d.card);
       const base = antiga && antiga.resultado !== "pulada" ? antiga : { card: d.card, branch: null, worktree: null, estacao: null, resultado: null, motivo: null, pr: null, sessoes: [] };
-      const u = { ...base, pai: d.pai, fase: d.fase, specRef: d.specRef };
+      const u = { ...base, pai: d.pai, paiRepo: d.paiRepo ?? null, fase: d.fase, specRef: d.specRef };
       // Card fechado ou com Bloqueado depois de concluída/parada não apaga o resultado.
       if (d.pulada && (u.resultado === "concluida" || u.resultado === "parada")) {
         // fica como estava
@@ -973,8 +996,8 @@ class Condutor {
       gitOk(wt, "checkout", `origin/${this.est.base}`, "--", relPasta);
     }
     gitOk(wt, "add", "--", relPasta);
-    const pai = u.pai ?? u.card;
-    gitOk(wt, "commit", "-q", "-m", `docs(planning): spec do #${pai}`, "-m", `Card: #${u.card}`);
+    const pai = u.pai ? refDoPai(u) : `#${u.card}`;
+    gitOk(wt, "commit", "-q", "-m", `docs(planning): spec do ${pai}`, "-m", `Card: #${u.card}`);
   }
 
   // ─ o laço ─────────────────────────────────────────────────────────────────
@@ -1011,11 +1034,12 @@ class Condutor {
       this.reduzirEncerradas();
       gitOk(est.checkout, "fetch", "-q", "origin");
       let ctx = this.lerContexto();
-      const specN = () => (ctx.epico ? this.card.n : ctx.pai ?? this.card.n);
+      const specN = () => (ctx.epico ? this.card.n : ctx.pai?.n ?? this.card.n);
+      const specRepo = () => (ctx.epico ? null : ctx.pai?.repo ?? null);
       // Linha `Specs` sem resolução (#175): a frente para na unidade raiz, com caso e aviso, e não vira erro do condutor.
       const acharSpec = () => {
         try {
-          return this.localizarSpec(specN());
+          return this.localizarSpec(specN(), specRepo());
         } catch (e) {
           if (!(e instanceof Parada)) throw e;
           this.parar(this.unidadeRaiz(), e.message, e.caso);
@@ -1138,7 +1162,7 @@ class Condutor {
   // O passo vai pelo `lib/despacho.mjs` (marcador e arquivo do passo);
   // este bloco é o contexto do despacho, que vem depois do argumento.
   montarPrompt({ estacao, arg, u, cwd, branchTxt, spec, task }) {
-    const fase = u.pai ? `, fase do épico #${u.pai}` : "";
+    const fase = u.pai ? `, fase do épico ${refDoPai(u)}` : "";
     const linhas = [
       "Argumento do despacho (gerado pelo condutor; o card é o da primeira linha):",
       `- Card ${this.card.repoCompleto}#${u.card}${fase}. Spec: ${spec}.`,
@@ -3153,6 +3177,30 @@ function comPrefixo(rel, p) {
 }
 function escaparRe(t) {
   return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// O pai do `/parent` do REST (#211): `{ repo, n }`, com o repo lido do `repository_url`
+// (`https://api.github.com/repos/<owner>/<repo>`); sem ele, o repo da fase. Resposta sem `number` → null.
+export function paiDoParent(resposta, repoDaFase) {
+  if (!resposta || !Number.isInteger(resposta.number)) return null;
+  return { repo: repoDaUrlDaApi(resposta.repository_url) ?? repoDaFase, n: resposta.number };
+}
+// Só `https://api.github.com/repos/<owner>/<repo>`, sem segmento que comece por ponto (`.`, `..`): o nome do repo
+// vira caminho no workspace (`<workspace>/<repo>/planning`) e texto do despacho.
+function repoDaUrlDaApi(url) {
+  const m = /^https:\/\/api\.github\.com\/repos\/([A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)\/?$/.exec(String(url ?? ""));
+  return m ? m[1] : null;
+}
+// As sub-issues de um épico, todas as páginas, ordenadas por número: o mesmo critério no modo épico e no modo fase,
+// para a mesma sub-issue ter a mesma fase pelos dois caminhos. A ordem certa entre repos é a da spec (#213).
+function lerSubIssues(repo, n) {
+  return ghJson("api", "--paginate", "--slurp", `repos/${repo}/issues/${n}/sub_issues`)
+    .flat()
+    .sort((a, b) => a.number - b.number);
+}
+// `#<n>` do pai da unidade, ou `<owner>/<repo>#<n>` quando ele mora noutro repo.
+function refDoPai(u) {
+  return `${u.paiRepo ?? ""}#${u.pai}`;
 }
 
 // Acha <n>-*/spec.md dentro de uma pasta de specs (`planning/` ou a raiz da linha `Specs`).
