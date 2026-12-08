@@ -241,7 +241,9 @@ if (cmd === "api") {
       const de = issues[String(s)] || {};
       return { number: Number(m[2]), state: de.state || "OPEN", title: de.title || `card ${s}`, repository_url: daApi(m[1]) };
     };
-    if (oQue === "sub_issues") saida((i.subs || []).map(sub));
+    // `--paginate --slurp`, como o condutor pede: uma página só, dentro de um array de páginas.
+    const lista = (i.subs || []).map(sub);
+    if (oQue === "sub_issues") saida(args.includes("--slurp") ? [lista] : lista);
     if (!i.parent) falha("gh: Not Found (HTTP 404)");
     const pai = typeof i.parent === "object" ? i.parent : { repo: doTeste, number: i.parent };
     saida({ number: pai.number, repository_url: daApi(pai.repo) });
