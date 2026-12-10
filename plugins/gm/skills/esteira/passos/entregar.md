@@ -485,8 +485,20 @@ goes to production — `main` only moves through `gm-release`. The row `Merge na
      waivable as it stands: the spec changed after the classification, no record, unreadable record). The session
      classifies the current `spec.md` in the mold of step 8 of `especificar.md` (`sensivel.mjs --categorias --spec <path>`,
      then `sensivel.mjs --spec <path> --autor <id>=<sim|nao>,…`), runs the panel `spec-feature` or `spec-correcao` (the
-     spec's own type) with the `--sensivel` of that verdict, closes the round with the Relator, `--tema "Reavaliação da
-     spec"` (exit `3` → `PARADA caso=b`, as in `## Relator e ata`), records the ata and runs `merge-dev.mjs` again. At
+     spec's own type) with the `--sensivel` of that verdict and closes the round with the Relator. **The `--tema` says
+     what the round reviews, and the conductor checks it**: `relator.mjs --conferir-emendas` only counts, for a
+     `### Emenda <id> · <título>` of `spec.md`, an approved relato whose tema is `Emenda <id>` or starts with
+     `Emenda <id> `. So, when `spec.md` carries a `### Emenda <id>` that has no approved relato yet (`--conferir-emendas`
+     lists it in `sem_relato`), or this pass changed a decision of the spec that is not yet written as one, the round
+     is the amendment's: write its `### Emenda <AAAA-MM-DD>-<k> · <título>` **first** (item 1 of `### Amend as a team`)
+     and close with `--tema "Emenda <AAAA-MM-DD>-<k> · <título>"`, one panel round and one Relator run per amendment,
+     then item 3 of `### Amend as a team` (exit `4` included). Only with no amendment pending (the round is missing
+     for the sensitivity or for an edit that changes no decision) does it close with `--tema "Reavaliação da spec"`.
+     Never write the decisions of a closed `Reavaliação da spec` round into `spec.md` as a new `### Emenda`: that
+     amendment has no relato of its own, and the conductor stops at `--conferir-emendas` with `caso=c` («emenda sem
+     relato aprovado»), whatever the reavaliação approved; when such a relato decides a change of the spec, that change
+     is an amendment and runs `### Amend as a team` with its own round. Exit `3` → `PARADA caso=b`, as in
+     `## Relator e ata`. Then record the ata and run `merge-dev.mjs` again. At
      most **once** per pass: a second `reavaliar-spec` → `PARADA caso=c: o painel da spec não fecha na versão atual`.
    - `reavaliar-codigo` → no `codigo` round covers the head with every required role `ok` (the `g4` failed only on
      `pareceres:`), or, on a sensitive spec, no round has the `seguranca` `ok`. The session runs one **whole** round

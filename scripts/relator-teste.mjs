@@ -634,6 +634,42 @@ console.log("Âncora: fase de épico usa a do pai; sem âncora possível na conf
   afirmar(c3.status === 2 && c3.saida?.sem_ancora !== true && /âncora ilegível/.test(c3.stderr), "âncora ilegível → 2 sem sem_ancora");
 }
 
+console.log("reavaliar-spec do entregar: a rodada de uma emenda fecha com o tema dela (caso de 10/12/2026)");
+{
+  // O caso de 10/12/2026: a sessão aplicou as decisões como `### Emenda <id>` e fechou a rodada com o tema
+  // "Reavaliação da spec". O relato aprovado e sustentado não cobre a emenda: a conferência sai 1 (o condutor para
+  // com caso=c, «emenda sem relato aprovado»).
+  const m = mundo();
+  afirmar(m.rodar(["--ancorar", "--card", CARD, "--spec", m.arqSpec]).status === 0, "10/12: --ancorar cria a âncora");
+  const id = "2026-12-10-1";
+  const temaEmenda = `Emenda ${id} · regra da reavaliação`;
+  writeFileSync(m.arqSpec, `${SPEC(CRIT_A)}\n## Emendas\n\n### ${temaEmenda}\n\nO que a reavaliação decidiu.\n`);
+  const conferir = () => m.rodar(["--conferir-emendas", "--card", CARD, "--spec", m.arqSpec]);
+  m.casos({});
+  const rReav = m.rodada("spec-correcao", { produto: [["baixa", "b"]] });
+  const sReav = m.relatar(rReav, { tema: "Reavaliação da spec" });
+  afirmar(sReav.status === 0 && sReav.saida?.artefato?.aprovado === true, `10/12: a rodada de reavaliação é aprovada (${sReav.status} ${sReav.stderr.trim().slice(0, 200)})`);
+  const c1 = conferir();
+  afirmar(c1.status === 1 && c1.saida?.sem_relato?.includes(id) && /emenda sem relato aprovado/.test(c1.stderr), `10/12: o relato de "Reavaliação da spec" não cobre a ### Emenda → 1 com sem_relato (${c1.status} ${c1.stdout.trim()})`);
+  // A regra corrigida: a emenda escrita antes e a rodada fechada com o tema dela.
+  const rEm = m.rodada("spec-correcao", { produto: [["baixa", "b"]] });
+  const sEm = m.relatar(rEm, { tema: temaEmenda });
+  const c2 = conferir();
+  afirmar(sEm.status === 0 && c2.status === 0 && c2.saida?.ok === true, `10/12: rodada fechada com --tema "Emenda <id> · <título>" → --conferir-emendas 0 (${sEm.status}/${c2.status} ${c2.stdout.trim()})`);
+
+  // O texto do passo combina com a conferência: o item `reavaliar-spec` do entregar.md manda fechar a rodada de uma
+  // emenda com o tema dela, e não deixa a reavaliação virar `### Emenda` depois.
+  const entregar = readFileSync(join(raizRepo, "plugins", "gm", "skills", "esteira", "passos", "entregar.md"), "utf8");
+  const item = entregar.match(/^ {3}- `reavaliar-spec` →[\s\S]*?(?=^ {3}- `)/m)?.[0] ?? "";
+  const temas = [...item.matchAll(/--tema "([^"]+)"/g)].map((x) => x[1]);
+  const temaDoPasso = temas.find((t) => t.startsWith("Emenda "));
+  afirmar(Boolean(temaDoPasso), `entregar.md › reavaliar-spec manda fechar a emenda com --tema "Emenda …" (temas: ${JSON.stringify(temas)})`);
+  // O molde do passo, preenchido, é o tema que a conferência aceitou acima.
+  const preenchido = (temaDoPasso ?? "").replace("<AAAA-MM-DD>-<k>", id).replace("<título>", "regra da reavaliação");
+  afirmar(preenchido === temaEmenda, `o molde do passo, preenchido, é o tema que a conferência aceita (${preenchido})`);
+  afirmar(/Never write the decisions of a closed `Reavaliação da spec` round into `spec\.md` as a new `### Emenda`/.test(item), "entregar.md › reavaliar-spec proíbe aplicar a reavaliação como ### Emenda depois da rodada");
+}
+
 console.log("validarPassada1: autor do achado no ponto; divergência em sobre_emenda");
 {
   const rd = "codigo-x";
