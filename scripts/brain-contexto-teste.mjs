@@ -81,10 +81,10 @@ const temBase = base.status === 0 && base.stdout.length > 0;
 if (temBase) writeFileSync(join(hooksBase, "brain-contexto.js"), base.stdout);
 else console.log("  (origin/dev não está neste clone: a comparação com a base é pulada)");
 
-const rodar = (hooksDir, payload, { cwd = join(ws, "claude-brain"), semIndice = false } = {}) => {
+const rodar = (hooksDir, payload, { cwd = join(ws, "claude-brain"), semIndice = false, hook = "brain-contexto.js", extra = {} } = {}) => {
   const entrada = typeof payload === "string" ? payload : JSON.stringify({ session_id: "s", prompt_id: "p", cwd, hook_event_name: "UserPromptSubmit", ...payload });
   const env = { PATH: process.env.PATH, HOME: tmp, CLAUDE_CONFIG_DIR: cfg, BRAIN_WORKSPACES: semIndice ? join(tmp, "nao-existe.json") : wsArq };
-  const r = spawnSync(process.execPath, [join(hooksDir, "brain-contexto.js")], { input: entrada, encoding: "utf8", env, cwd: tmp, timeout: 30000 });
+  const r = spawnSync(process.execPath, [join(hooksDir, hook)], { input: entrada, encoding: "utf8", env: { ...env, ...extra }, cwd: tmp, timeout: 30000 });
   let json = null;
   try {
     json = r.stdout ? JSON.parse(r.stdout) : null;
@@ -163,6 +163,18 @@ if (temBase) {
   }
   const injeta = antigo({ prompt: "/gm-implement #121" });
   afirmar(injeta.texto !== null, "controle: a base injeta no slash com card, a comparação não é de silêncio com silêncio");
+}
+
+console.log("BRAIN_HOOKS=0 desliga os dois hooks");
+{
+  const extra = { BRAIN_HOOKS: "0" };
+  // O briefing só fala quando há o que contar: uma sessão no diário.
+  const d = openDb(dbArq);
+  d.prepare("INSERT INTO docs (id, path, title, source, repo, feature, doc_type, status, data) VALUES (?,?,?,?,?,?,?,?,?)").run(++docId, join(ws, "claude", "diario", "sessao.md"), "Sessao de teste", "diario", null, null, "diario", null, "2026-12-01");
+  d.close();
+  const briefing = { hook: "brain-briefing.js" };
+  afirmar(novo({ prompt: marcador(121) }).texto && novo({ prompt: marcador(121) }, { extra }).stdout === "", "o de contexto se cala");
+  afirmar(novo({ source: "startup" }, briefing).texto && novo({ source: "startup" }, { ...briefing, extra }).stdout === "", "o de briefing se cala");
 }
 
 console.log("o hook nunca bloqueia");

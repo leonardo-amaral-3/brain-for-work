@@ -17,6 +17,8 @@ const BS = String.fromCharCode(92);
 let input = '';
 process.stdin.on('data', (d) => (input += d));
 process.stdin.on('end', () => {
+  // Sessao aberta com o cerebro desligado pelo ambiente: nada e injetado.
+  if (process.env.BRAIN_HOOKS === '0') return;
   try {
     const h = JSON.parse(input || '{}');
     const cwd = String(h.cwd || '').split(BS).join('/');

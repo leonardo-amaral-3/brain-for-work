@@ -76,7 +76,7 @@ disco (o índice, as decisões) ou a superfície pública das tools. Aqui ficam 
   `package.json` ou `package-lock.json` → também `node scripts/plugins-teste.mjs`.
 - `.claude-plugin/`, `plugins/*/.claude-plugin/` ou um `hooks.json` → `node scripts/plugins-teste.mjs`.
 - `install.*`, `sync.*` ou `manifesto.json` → `node scripts/sync-teste.mjs` e `node scripts/prova-instalacao.mjs`.
-- `plugins/brain/hooks/brain-contexto.js` → `node scripts/brain-contexto-teste.mjs`.
+- `plugins/brain/hooks/brain-contexto.js` ou `brain-briefing.js` → `node scripts/brain-contexto-teste.mjs`.
 - `plugins/brain/hooks/obsidian-diario-titulo.js` → `node scripts/diario-titulo-teste.mjs`.
 - `brain-resolvedor.cjs` (as duas cópias), `plugins/brain/hooks/brain-config.js` ou `packs/` →
   `node scripts/brain-resolvedor-teste.mjs`.

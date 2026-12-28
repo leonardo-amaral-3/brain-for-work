@@ -83,6 +83,7 @@ estrutura de pastas, o cofre do Obsidian e o frontmatter das notas estão em
 | `BRAIN_DB` | outro banco do índice |
 | `BRAIN_DATA` | onde moram os espelhos `git`/`github` |
 | `BRAIN_SOMENTE_CONSULTA=1` | o perfil para agentes: sem `reindex`, sem lease, sem varredura, sem sync nem comentário no GitHub; o `lembrar` ainda grava a decisão no local (marcada com `[agente]`, sem `supersede`), o juiz externo opcional ainda roda se você o ligou, e a tabela `uso` ainda registra as chamadas |
+| `BRAIN_HOOKS=0` | os hooks de briefing e de contexto não injetam nada naquela sessão |
 | `BRAIN_JEV`, `TYPESAFE_API_KEY` | juiz externo opcional, desligado por padrão ([segurança](security.pt-BR.md)) |
 
 ## Conferir

@@ -30,7 +30,8 @@ is checked against the id format before it goes into the command line.
 Without the skill, the session is not resumed: a short `claude -p` call only asks for a title and a summary.
 
 A session whose first message starts with `[brain=off]` gets no context from the prompt hook. The start-of-session
-briefing runs before any message, so it is not covered.
+briefing runs before any message, so the marker does not cover it: start the session with `BRAIN_HOOKS=0` in the
+environment and neither hook injects anything.
 
 ## What the `uso` table records
 
