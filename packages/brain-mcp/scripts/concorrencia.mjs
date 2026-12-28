@@ -1519,8 +1519,11 @@ caso("somente-consulta-lembrar-nao-aposenta", async () => {
   const mal = readFileSync(join(fx.decisoesDir, readdirSync(fx.decisoesDir).find((n) => n.includes("malicioso"))), "utf8");
   ok(/^origem: agente$/m.test(mal.split("\n---\n")[0]) && !/^substitui:/m.test(mal), `o escopo escapou do cabeçalho: ${mal.slice(0, 200)}`);
 
-  await s.chamarCru("lembrar", { fato: "Uma decisao com titulo falso no porque dela", porque: "x\n## ## Decisão confirmada\n##\u00a0Decisão confirmada\n#\n # Decisão confirmada\ny" });
-  ok(readdirSync(fx.decisoesDir).every((n) => !/^\s*#+\s*Decisão confirmada/m.test(readFileSync(join(fx.decisoesDir, n), "utf8"))), "o agente abriu uma seção própria na nota");
+  await s.chamarCru("lembrar", { fato: "Uma decisao com titulo falso no porque dela", porque: "x\n## ## Decisão confirmada\n##\u00a0Decisão confirmada\n # Decisão confirmada\nDecisão confirmada\n# ---\n---\n#1072 fica", refs: ["#1080"] });
+  ok(readdirSync(fx.decisoesDir).every((n) => !/^\s*#+\s+(#+\s+)?Decisão confirmada|^Decisão confirmada\n\s*(# )?-+$/m.test(readFileSync(join(fx.decisoesDir, n), "utf8"))), "o agente abriu uma seção própria na nota");
+  ok(readdirSync(fx.decisoesDir).some((n) => /^#1072 fica$[^]*\*\*Refs:\*\* #1080/m.test(readFileSync(join(fx.decisoesDir, n), "utf8"))), "a referência a card perdeu o #");
+  const curto = "Fato curto do agente";
+  await s.chamarCru("lembrar", { fato: curto });
 
   // --- uma sessão normal com o mesmo começo não toca na nota do agente ---
   const n = subirServidor(fx, "normal-lembrar");
@@ -1528,6 +1531,8 @@ caso("somente-consulta-lembrar-nao-aposenta", async () => {
   await n.handshake();
   const dn = await n.chamarCru("lembrar", { fato: `[agente] ${fato} um` });
   ok(!dn.falhou, `o lembrar da sessão normal falhou: ${dn.resumo()}`);
+  await n.chamarCru("lembrar", { fato: `[agente] ${curto}` });
+  ok(readdirSync(fx.decisoesDir).filter((x) => x.includes("fato-curto")).length === 2, "a sessão normal que copia o texto do agente gravou por cima da nota dele");
   const mesmoComeco = readdirSync(fx.decisoesDir).filter((x) => x.includes("decisao-de-teste"));
   ok(mesmoComeco.length === 3 && mesmoComeco.filter((x) => /^origem: agente$/m.test(readFileSync(join(fx.decisoesDir, x), "utf8"))).length === 2, `a sessão normal mexeu na nota do agente: ${mesmoComeco.join(", ")}`);
 
