@@ -211,7 +211,6 @@ export async function registrarDecisao(
   // O perfil de agente pode ter lido texto de terceiro: a marca vai no próprio fato, e por isso aparece no título, na
   // busca, no briefing e no aviso de decisão parecida.
   const fato = SOMENTE_CONSULTA ? `[agente] ${d.fato}` : d.fato;
-  const escopo = d.escopo?.replace(/\s+/g, " ").trim();
 
   // Título é a primeira frase; se precisar cortar, corta na palavra inteira.
   const primeira = fato.split(/(?<=[.!?])\s/)[0];
@@ -220,7 +219,7 @@ export async function registrarDecisao(
     `---\n` +
     `data: ${data}\n` +
     `tipo: ${d.tipo}\n` +
-    (escopo ? `escopo: ${escopo}\n` : "") +
+    (d.escopo ? `escopo: ${d.escopo}\n` : "") +
     (d.supersede ? `substitui: ${d.supersede}\n` : "") +
     (SOMENTE_CONSULTA ? "origem: agente\n" : "") +
     `---\n\n` +
@@ -229,12 +228,12 @@ export async function registrarDecisao(
     (d.porque ? `\n**Por quê:** ${d.porque}\n` : "") +
     (d.alternativas ? `\n**Descartado:** ${d.alternativas}\n` : "") +
     (d.refs?.length ? `\n**Refs:** ${d.refs.join(" · ")}\n` : "");
-  // Duas decisões do mesmo dia podem começar com as mesmas palavras, até em processos diferentes: a segunda ganha um
-  // número. Nota nenhuma é reescrita, nem a da decisão substituída: o porquê dela continua no cofre.
+  // O agente nunca reescreve nota: a de mesmo dia e mesmo começo ganha um número, até com dois processos ao mesmo
+  // tempo. A sessão normal regrava a de mesmo nome, como sempre fez (é o que o `supersede` do mesmo fato usa).
   let caminho = join(dir, `${nome}.md`);
   for (let i = 2; ; i++) {
     try {
-      writeFileSync(caminho, corpo, { encoding: "utf8", flag: "wx" });
+      writeFileSync(caminho, corpo, { encoding: "utf8", flag: SOMENTE_CONSULTA ? "wx" : "w" });
       break;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
@@ -251,7 +250,7 @@ export async function registrarDecisao(
       Date.now(),
       data,
       d.tipo,
-      escopo || null,
+      d.escopo ?? null,
       fato,
       d.porque ?? null,
       d.alternativas ?? null,
@@ -271,7 +270,7 @@ export async function registrarDecisao(
   // ficou sem vetor. Se falhar, a coluna fica NULL e o backfill do próximo boot resolve.
   try {
     const [v] = await Promise.race([
-      embedPassagens([d.fato]),
+      embedPassagens([fato]),
       new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 30000)),
     ]);
     db.prepare("UPDATE decisoes SET embedding = ? WHERE id = ?").run(paraBlob(v), id);

@@ -580,6 +580,8 @@ export function registerTools(
       },
     },
     async (args: { fato: string; tipo?: "decisao" | "descoberta" | "restricao" | "pendencia"; escopo?: string; porque?: string; alternativas?: string; refs?: string[]; supersede?: number }) => {
+      // Uma linha só: quebra de linha no escopo escaparia do cabeçalho da nota.
+      args.escopo = args.escopo?.replace(/\s+/g, " ").trim() || undefined;
       const relacionadas = await decisoesRelacionadas(db, args.fato, args.escopo);
       const r = await registrarDecisao(db, grafo, {
         fato: args.fato,

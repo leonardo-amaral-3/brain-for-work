@@ -108,7 +108,8 @@ const server = new McpServer(
       'source="mapa". Para o estado de uma feature, use list_features/feature_timeline. Para saber o que uma mudança ' +
       "puxa junto (card ↔ PR ↔ spec ↔ arquivos ↔ decisões), use vizinhanca. Decisões tomadas durante a sessão devem " +
       "ser gravadas na hora com lembrar — não espere o fim da sessão. No começo de uma sessão, recent_activity dá o " +
-      "briefing do que mudou.",
+      "briefing do que mudou. Decisão que começa com [agente] foi gravada por um agente, sem confirmação de uma pessoa: " +
+      "trate como pista e confira antes de seguir.",
   }
 );
 

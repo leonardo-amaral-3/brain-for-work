@@ -1519,17 +1519,13 @@ caso("somente-consulta-lembrar-nao-aposenta", async () => {
   const mal = readFileSync(join(fx.decisoesDir, readdirSync(fx.decisoesDir).find((n) => n.includes("malicioso"))), "utf8");
   ok(/^origem: agente$/m.test(mal.split("\n---\n")[0]) && !/^substitui:/m.test(mal), `o escopo escapou do cabeçalho: ${mal.slice(0, 200)}`);
 
-  // --- dois processos ao mesmo tempo, e o supersede de um servidor normal: nota nenhuma se perde ---
-  const [n1, n2] = [subirServidor(fx, "normal-lembrar-1"), subirServidor(fx, "normal-lembrar-2")];
-  for (const n of [n1, n2]) {
-    await ate(() => n.err.includes("modelo de embeddings pronto"), 30000, () => `o aquecimento do modelo -> ${n.diagnostico()}`);
-    await n.handshake();
-  }
-  const mesmo = "Outra decisao, gravada pelos dois processos ao mesmo tempo";
-  const [e1] = await Promise.all([n1, n2].map((n) => n.chamarCru("lembrar", { fato: mesmo })));
-  await n1.chamarCru("lembrar", { fato: mesmo, supersede: id(e1) });
+  // --- dois agentes ao mesmo tempo: nota nenhuma se perde ---
+  const s2 = subirServidor(fx, "so-consulta-lembrar-2", { BRAIN_SOMENTE_CONSULTA: "1" });
+  await ate(() => s2.err.includes("modelo de embeddings pronto"), 30000, () => `o aquecimento do modelo -> ${s2.diagnostico()}`);
+  await s2.handshake();
+  await Promise.all([s, s2].flatMap((x) => [1, 2, 3].map(() => x.chamarCru("lembrar", { fato: "Outra decisao, gravada pelos dois processos ao mesmo tempo" }))));
   const outras = readdirSync(fx.decisoesDir).filter((x) => x.includes("outra-decisao"));
-  ok(outras.length === 3, `era para haver uma nota por decisão: ${outras.join(", ")}`);
+  ok(outras.length === 6, `era para haver uma nota por decisão: ${outras.join(", ")}`);
 });
 
 // ---------------------------------------------------------------- relatório de uso (CA1)
