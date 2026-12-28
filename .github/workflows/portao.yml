@@ -46,7 +46,8 @@ jobs:
           persist-credentials: false
       - name: Base sem o portão (o check não julga)
         if: hashFiles('plugins/gm/skills/_esteira/portao-pr.mjs') == ''
-        run: echo "::warning::o script do portão mora no repo da esteira: este check NÃO julgou a PR"
+        run: |
+          echo "::warning::o script do portão mora no repo da esteira: este check NÃO julgou a PR"
       - name: Portão de achados
         if: hashFiles('plugins/gm/skills/_esteira/portao-pr.mjs') != ''
         run: node plugins/gm/skills/_esteira/portao-pr.mjs --so-comentarios --repo "$GITHUB_REPOSITORY" --base "$BASE_REF" --pr "$PR_NUMBER" --cwd "$GITHUB_WORKSPACE/pr"
