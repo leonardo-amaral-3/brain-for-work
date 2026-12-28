@@ -570,7 +570,7 @@ export function registerTools(
         escopo: z
           .string()
           .optional()
-          .describe("a que se refere: owner/repo#n (card ou PR — é o único que publica no GitHub), repo#n, slug da feature ou arquivo (liga no grafo)"),
+          .describe("a que se refere: owner/repo#n (card ou PR" + (SOMENTE_CONSULTA ? "" : " — é o único que publica no GitHub") + "), repo#n, slug da feature ou arquivo (liga no grafo)"),
         porque: z.string().optional().describe("a razão — é isto que evita refazer a discussão depois"),
         alternativas: z.string().optional().describe("o que foi considerado e descartado, e por quê"),
         refs: z.array(z.string()).optional().describe("links, paths, PRs relacionados"),

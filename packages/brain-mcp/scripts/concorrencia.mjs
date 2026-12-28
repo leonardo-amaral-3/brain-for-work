@@ -1509,7 +1509,19 @@ caso("somente-consulta-lembrar-nao-aposenta", async () => {
   ok(!d1.falhou && !d2.falhou, `o lembrar falhou em somente-consulta: ${d1.resumo()} / ${d2.resumo()}`);
   ok(contar(fx.db, "SELECT COUNT(*) c FROM decisoes WHERE supersedida_por IS NOT NULL OR supersede IS NOT NULL") === 0, "um servidor somente-consulta aposentou uma decisão");
   ok(contar(fx.db, "SELECT COUNT(DISTINCT doc_path) c FROM decisoes") === 2, "a segunda decisão sobrescreveu a nota da primeira");
+  ok(/avise quem conduz a sessão/.test(d2.texto), `o aviso da decisão parecida não saiu: ${d2.texto.slice(0, 200)}`);
   ok(!/supersede/.test(d2.texto), `o aviso manda usar um campo que não existe: ${d2.texto.slice(0, 200)}`);
+  const notas = readdirSync(fx.decisoesDir).map((n) => readFileSync(join(fx.decisoesDir, n), "utf8"));
+  ok(notas.length === 2 && notas.every((n) => /^origem: agente$/m.test(n)), "a nota de um servidor somente-consulta não diz que veio de um agente");
+
+  // --- num servidor normal, repetir o fato com supersede reescreve a nota, não cria outra ---
+  const n = subirServidor(fx, "normal-lembrar");
+  await ate(() => n.err.includes("modelo de embeddings pronto"), 30000, () => `o aquecimento do modelo -> ${n.diagnostico()}`);
+  await n.handshake();
+  const e1 = await n.chamarCru("lembrar", { fato: "Outra decisao, gravada de novo com o id da primeira" });
+  await n.chamarCru("lembrar", { fato: "Outra decisao, gravada de novo com o id da primeira", supersede: id(e1) });
+  const outras = readdirSync(fx.decisoesDir).filter((x) => x.includes("outra-decisao"));
+  ok(outras.length === 1 && /^substitui: /m.test(readFileSync(join(fx.decisoesDir, outras[0]), "utf8")), `sobrou nota velha: ${outras.join(", ")}`);
 });
 
 // ---------------------------------------------------------------- relatório de uso (CA1)

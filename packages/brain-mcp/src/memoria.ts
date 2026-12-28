@@ -9,7 +9,7 @@
 // detectar que uma decisão nova fala do mesmo assunto que uma antiga.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { SOMENTE_CONSULTA, loadConfig } from "./config.js";
@@ -207,10 +207,7 @@ export async function registrarDecisao(
   const dir = dirDecisoes();
   mkdirSync(dir, { recursive: true });
   const data = hoje();
-  // Duas decisões do mesmo dia podem começar com as mesmas palavras: a segunda ganha um número, nunca apaga a primeira.
   const nome = `${data}-${slug(d.fato) || "decisao"}`;
-  let caminho = join(dir, `${nome}.md`);
-  for (let i = 2; existsSync(caminho); i++) caminho = join(dir, `${nome}-${i}.md`);
 
   // Título é a primeira frase; se precisar cortar, corta na palavra inteira.
   const primeira = d.fato.split(/(?<=[.!?])\s/)[0];
@@ -221,13 +218,28 @@ export async function registrarDecisao(
     `tipo: ${d.tipo}\n` +
     (d.escopo ? `escopo: ${d.escopo}\n` : "") +
     (d.supersede ? `substitui: ${d.supersede}\n` : "") +
+    (SOMENTE_CONSULTA ? "origem: agente\n" : "") +
     `---\n\n` +
     `# ${titulo}\n\n` +
     `${d.fato}\n` +
     (d.porque ? `\n**Por quê:** ${d.porque}\n` : "") +
     (d.alternativas ? `\n**Descartado:** ${d.alternativas}\n` : "") +
     (d.refs?.length ? `\n**Refs:** ${d.refs.join(" · ")}\n` : "");
-  writeFileSync(caminho, corpo, "utf8");
+  // Duas decisões do mesmo dia podem começar com as mesmas palavras, até em processos diferentes: a segunda ganha um
+  // número. A única nota que se reescreve é a da decisão que esta substitui.
+  const trocada = d.supersede
+    ? (db.prepare("SELECT doc_path FROM decisoes WHERE id = ?").get(d.supersede) as { doc_path: string | null } | undefined)?.doc_path
+    : null;
+  let caminho = join(dir, `${nome}.md`);
+  for (let i = 2; ; i++) {
+    try {
+      writeFileSync(caminho, corpo, { encoding: "utf8", flag: caminho === trocada ? "w" : "wx" });
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      caminho = join(dir, `${nome}-${i}.md`);
+    }
+  }
 
   const res = db
     .prepare(
