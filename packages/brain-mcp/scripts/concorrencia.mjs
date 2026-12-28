@@ -1526,7 +1526,7 @@ caso("somente-consulta-lembrar-nao-aposenta", async () => {
   await s.chamarCru("lembrar", { fato: curto });
 
   // --- uma sessão normal com o mesmo começo não toca na nota do agente ---
-  const n = subirServidor(fx, "normal-lembrar");
+  const n = subirServidor(fx, "normal-lembrar", { BRAIN_SOMENTE_CONSULTA: "0" }); // "0" não liga o modo
   await ate(() => n.err.includes("modelo de embeddings pronto"), 30000, () => `o aquecimento do modelo -> ${n.diagnostico()}`);
   await n.handshake();
   const dn = await n.chamarCru("lembrar", { fato: `[agente] ${fato} um` });

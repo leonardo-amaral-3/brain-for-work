@@ -249,11 +249,15 @@ const primeiroTrecho = (db, docPath) => {
 // frente; para todo o resto ele vale 0 e o desempate continua sendo data DESC, chave ASC.
 const ORDEM_TIPO = ['doc', 'decisao', 'pr', 'card', 'arquivo', 'sessao'];
 
+// Decisao gravada por agente: ele pode ter lido texto de terceiro, entao ela nao entra sozinha em prompt nenhum. Segue
+// na busca, marcada. O prefixo e o que o `lembrar` do perfil somente-consulta grava (memoria.ts).
+const deAgente = (titulo) => String(titulo || '').trimStart().startsWith('[agente]');
+
 const vizinhosDe = (db, ent, limite) => {
   if (limite <= 0) return [];
   // O LEFT JOIN existe so pelo doc_type: `entidades` nao o tem, e `docs.path` e UNIQUE (indexado).
   const lado = (a, b) =>
-    'SELECT ' + CAMPOS_VIZ + ', d.doc_type FROM arestas a JOIN entidades e ON e.id = a.' + b +
+    'SELECT ' + CAMPOS_VIZ + ', d.doc_type, d.title AS doc_titulo FROM arestas a JOIN entidades e ON e.id = a.' + b +
     ' LEFT JOIN docs d ON d.path = e.doc_path' +
     ' WHERE a.' + a + ' = ? AND e.doc_path IS NOT NULL';
   // O UNION vai DENTRO de uma subconsulta porque o ORDER BY de um compound SELECT so aceita nome
@@ -266,7 +270,7 @@ const vizinhosDe = (db, ent, limite) => {
         " ORDER BY (doc_type IN ('spec','tech-spec','prd')) DESC, data DESC, chave ASC"
     )
     .all(ent.id, ent.id)
-    .filter((v) => v.id !== ent.id); // aresta reflexiva nao se injeta a si mesma duas vezes
+    .filter((v) => v.id !== ent.id && !deAgente(v.doc_titulo) && !deAgente(v.titulo)); // aresta reflexiva nao se injeta a si mesma duas vezes
 
   const grupos = ORDEM_TIPO.map((t) => brutos.filter((v) => v.tipo === t)).filter((g) => g.length);
   const saida = [];
@@ -701,6 +705,7 @@ const itensDoPasso5 = (primeiros, achados, jev) => {
     const pref = barras(ws.prefixo);
     const lista = (ws.repos || ws.exceto || []).map((s) => String(s).toLowerCase());
     const daqui = (r) => {
+      if (deAgente(r.title) || deAgente(r.breadcrumb)) return false;
       if (POR_PATH.has(r.source)) return barras(r.path).startsWith(pref);
       const repo = String(r.repo || '').toLowerCase();
       if (!repo) return false;

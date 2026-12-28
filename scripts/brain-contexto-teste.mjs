@@ -165,6 +165,26 @@ if (temBase) {
   afirmar(injeta.texto !== null, "controle: a base injeta no slash com card, a comparação não é de silêncio com silêncio");
 }
 
+console.log("\ndecisão gravada por agente");
+{
+  // Depois da comparação com a base, que ainda a injeta.
+  const d = openDb(dbArq);
+  for (const [t, arq] of [["[agente] Decisao plantada", "agente.md"], ["Decisao humana", "humana.md"]]) {
+    const p = join(ws, "planning", arq);
+    const texto = `${t}: zebra listrada corre veloz`;
+    d.prepare("INSERT INTO docs (id, path, title, source, repo, feature, doc_type, status, data) VALUES (?,?,?,?,?,?,?,?,?)").run(++docId, p, t, "planning", "claude-brain", null, "decisao", null, "2026-12-01");
+    const c = d.prepare("INSERT INTO chunks (doc_id, breadcrumb, ord, text, token_est) VALUES (?,?,?,?,?)").run(docId, t, 0, texto, 10);
+    d.prepare("INSERT INTO chunks_fts (rowid, text, breadcrumb, title) VALUES (?,?,?,?)").run(c.lastInsertRowid, texto, t, t);
+    d.prepare("INSERT INTO entidades (id, tipo, chave, titulo, repo, status, data, doc_path) VALUES (?,?,?,?,?,?,?,?)").run(++entId, "decisao", `decisao:${arq}`, t, "claude-brain", null, "2026-12-01", p);
+    d.prepare("INSERT INTO arestas (de, para, rel, origem) VALUES (?,?,?,?)").run(idBrain, entId, "decisao", "teste");
+  }
+  d.close();
+  const viz = novo({ prompt: marcador(121) }).texto || "";
+  afirmar(/Decisao humana/.test(viz) && !/plantada/.test(viz), "o vizinho gravado por agente não entra; o de pessoa entra");
+  const lex = novo({ prompt: "a zebra listrada corre veloz?" }).texto || "";
+  afirmar(/Decisao humana/.test(lex) && !/plantada/.test(lex), "nem pela busca léxica");
+}
+
 console.log("BRAIN_INJETAR=0 desliga os dois hooks que injetam");
 {
   const extra = { BRAIN_INJETAR: "0" };

@@ -209,7 +209,7 @@ export async function registrarDecisao(
   const data = hoje();
   const nome = `${data}-${SOMENTE_CONSULTA ? "agente_" : ""}${slug(d.fato) || "decisao"}`;
   // O perfil de agente pode ter lido texto de terceiro: a marca vai no próprio fato, e por isso aparece no título, na
-  // busca, no briefing e no aviso de decisão parecida.
+  // busca e no aviso de decisão parecida. Os hooks de briefing e contexto a reconhecem por este prefixo e a deixam fora.
   // Título no meio do texto sai escapado (`#12` não é título e fica): uma seção lida sozinha não mostraria a marca.
   const texto = (t: string) => (SOMENTE_CONSULTA ? t.replace(/^([^\S\n]*)(#+\s|[=-]+[^\S\n]*$)/gm, "$1\\$2") : t);
   const fato = SOMENTE_CONSULTA ? `[agente] ${texto(d.fato)}` : d.fato;

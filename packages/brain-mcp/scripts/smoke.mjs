@@ -88,7 +88,7 @@ notify("notifications/initialized", {});
 const list = await request("tools/list", {});
 const names = (list.result?.tools ?? []).map((t) => t.name).sort();
 console.log("tools:", names.join(", "));
-const consulta = process.env.BRAIN_SOMENTE_CONSULTA === "1";
+const consulta = !/^(0|false|)$/i.test((process.env.BRAIN_SOMENTE_CONSULTA ?? "").trim()); // a regra do config.ts
 const expected = ["feature_timeline", "lembrar", "list_features", "read_doc", "recent_activity", ...(consulta ? [] : ["reindex"]), "search_context", "vizinhanca"];
 if (names.join() !== expected.join()) fail(`a lista de tools mudou: esperado ${expected.join(", ")}; veio ${names.join(", ")}`);
 
