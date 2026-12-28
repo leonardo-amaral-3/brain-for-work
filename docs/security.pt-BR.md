@@ -31,8 +31,9 @@ antes de entrar na linha de comando.
 Sem a skill, a sessão não é retomada: uma chamada curta de `claude -p` só pede título e resumo.
 
 Uma sessão cuja primeira mensagem começa com `[brain=off]` não recebe contexto do hook de prompt. O briefing de
-início de sessão roda antes de qualquer mensagem, e o marcador não o alcança: abra a sessão com `BRAIN_HOOKS=0` no
-ambiente e nenhum dos dois hooks injeta nada.
+início de sessão roda antes de qualquer mensagem, e o marcador não o alcança: abra a sessão com `BRAIN_INJETAR=0` no
+ambiente e nenhum dos dois hooks injeta nada. O hook do diário é à parte e continua rodando; `DIARIO_ENRIQUECER=0`
+para a chamada de `claude -p` dele.
 
 ## O que a tabela `uso` grava
 

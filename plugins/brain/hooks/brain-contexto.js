@@ -532,7 +532,7 @@ const itensDoPasso5 = (primeiros, achados, jev) => {
 
     // Desligamento explicito: uma sessao que comeca com `[brain=off]` (sozinho ou ao lado de outros marcadores
     // `[x=y]`) nao recebe contexto em mensagem nenhuma. Quem abre a sessao decide; o hook nao sabe o porque.
-    if (process.env.BRAIN_HOOKS === '0' || temDesligado(prompt) || transcriptDesligado(h.transcript_path)) {
+    if (process.env.BRAIN_INJETAR === '0' || temDesligado(prompt) || transcriptDesligado(h.transcript_path)) {
       reg.desfecho = 'ignorado';
       return fim();
     }

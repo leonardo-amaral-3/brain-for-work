@@ -165,9 +165,9 @@ if (temBase) {
   afirmar(injeta.texto !== null, "controle: a base injeta no slash com card, a comparação não é de silêncio com silêncio");
 }
 
-console.log("BRAIN_HOOKS=0 desliga os dois hooks");
+console.log("BRAIN_INJETAR=0 desliga os dois hooks que injetam");
 {
-  const extra = { BRAIN_HOOKS: "0" };
+  const extra = { BRAIN_INJETAR: "0" };
   // O briefing só fala quando há o que contar: uma sessão no diário.
   const d = openDb(dbArq);
   d.prepare("INSERT INTO docs (id, path, title, source, repo, feature, doc_type, status, data) VALUES (?,?,?,?,?,?,?,?,?)").run(++docId, join(ws, "claude", "diario", "sessao.md"), "Sessao de teste", "diario", null, null, "diario", null, "2026-12-01");
