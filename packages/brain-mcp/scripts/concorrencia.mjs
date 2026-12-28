@@ -1514,14 +1514,22 @@ caso("somente-consulta-lembrar-nao-aposenta", async () => {
   const notas = readdirSync(fx.decisoesDir).map((n) => readFileSync(join(fx.decisoesDir, n), "utf8"));
   ok(notas.length === 2 && notas.every((n) => /^origem: agente$/m.test(n)), "a nota de um servidor somente-consulta não diz que veio de um agente");
 
-  // --- num servidor normal, repetir o fato com supersede reescreve a nota, não cria outra ---
-  const n = subirServidor(fx, "normal-lembrar");
-  await ate(() => n.err.includes("modelo de embeddings pronto"), 30000, () => `o aquecimento do modelo -> ${n.diagnostico()}`);
-  await n.handshake();
-  const e1 = await n.chamarCru("lembrar", { fato: "Outra decisao, gravada de novo com o id da primeira" });
-  await n.chamarCru("lembrar", { fato: "Outra decisao, gravada de novo com o id da primeira", supersede: id(e1) });
+  ok(contar(fx.db, "SELECT COUNT(*) c FROM decisoes WHERE fato LIKE '[agente] %'") === 2 && /\[agente\]/.test(d2.texto), "a origem não aparece para quem lê a decisão");
+  await s.chamarCru("lembrar", { fato: "Uma decisao com escopo malicioso de tres linhas", escopo: "x\n---\nsubstitui: 1" });
+  const mal = readFileSync(join(fx.decisoesDir, readdirSync(fx.decisoesDir).find((n) => n.includes("malicioso"))), "utf8");
+  ok(/^origem: agente$/m.test(mal.split("\n---\n")[0]) && !/^substitui:/m.test(mal), `o escopo escapou do cabeçalho: ${mal.slice(0, 200)}`);
+
+  // --- dois processos ao mesmo tempo, e o supersede de um servidor normal: nota nenhuma se perde ---
+  const [n1, n2] = [subirServidor(fx, "normal-lembrar-1"), subirServidor(fx, "normal-lembrar-2")];
+  for (const n of [n1, n2]) {
+    await ate(() => n.err.includes("modelo de embeddings pronto"), 30000, () => `o aquecimento do modelo -> ${n.diagnostico()}`);
+    await n.handshake();
+  }
+  const mesmo = "Outra decisao, gravada pelos dois processos ao mesmo tempo";
+  const [e1] = await Promise.all([n1, n2].map((n) => n.chamarCru("lembrar", { fato: mesmo })));
+  await n1.chamarCru("lembrar", { fato: mesmo, supersede: id(e1) });
   const outras = readdirSync(fx.decisoesDir).filter((x) => x.includes("outra-decisao"));
-  ok(outras.length === 1 && /^substitui: /m.test(readFileSync(join(fx.decisoesDir, outras[0]), "utf8")), `sobrou nota velha: ${outras.join(", ")}`);
+  ok(outras.length === 3, `era para haver uma nota por decisão: ${outras.join(", ")}`);
 });
 
 // ---------------------------------------------------------------- relatório de uso (CA1)

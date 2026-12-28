@@ -208,32 +208,33 @@ export async function registrarDecisao(
   mkdirSync(dir, { recursive: true });
   const data = hoje();
   const nome = `${data}-${slug(d.fato) || "decisao"}`;
+  // O perfil de agente pode ter lido texto de terceiro: a marca vai no próprio fato, e por isso aparece no título, na
+  // busca, no briefing e no aviso de decisão parecida.
+  const fato = SOMENTE_CONSULTA ? `[agente] ${d.fato}` : d.fato;
+  const escopo = d.escopo?.replace(/\s+/g, " ").trim();
 
   // Título é a primeira frase; se precisar cortar, corta na palavra inteira.
-  const primeira = d.fato.split(/(?<=[.!?])\s/)[0];
+  const primeira = fato.split(/(?<=[.!?])\s/)[0];
   const titulo = primeira.length <= 110 ? primeira : primeira.slice(0, 110).replace(/\s+\S*$/, "") + "…";
   const corpo =
     `---\n` +
     `data: ${data}\n` +
     `tipo: ${d.tipo}\n` +
-    (d.escopo ? `escopo: ${d.escopo}\n` : "") +
+    (escopo ? `escopo: ${escopo}\n` : "") +
     (d.supersede ? `substitui: ${d.supersede}\n` : "") +
     (SOMENTE_CONSULTA ? "origem: agente\n" : "") +
     `---\n\n` +
     `# ${titulo}\n\n` +
-    `${d.fato}\n` +
+    `${fato}\n` +
     (d.porque ? `\n**Por quê:** ${d.porque}\n` : "") +
     (d.alternativas ? `\n**Descartado:** ${d.alternativas}\n` : "") +
     (d.refs?.length ? `\n**Refs:** ${d.refs.join(" · ")}\n` : "");
   // Duas decisões do mesmo dia podem começar com as mesmas palavras, até em processos diferentes: a segunda ganha um
-  // número. A única nota que se reescreve é a da decisão que esta substitui.
-  const trocada = d.supersede
-    ? (db.prepare("SELECT doc_path FROM decisoes WHERE id = ?").get(d.supersede) as { doc_path: string | null } | undefined)?.doc_path
-    : null;
+  // número. Nota nenhuma é reescrita, nem a da decisão substituída: o porquê dela continua no cofre.
   let caminho = join(dir, `${nome}.md`);
   for (let i = 2; ; i++) {
     try {
-      writeFileSync(caminho, corpo, { encoding: "utf8", flag: caminho === trocada ? "w" : "wx" });
+      writeFileSync(caminho, corpo, { encoding: "utf8", flag: "wx" });
       break;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
@@ -250,8 +251,8 @@ export async function registrarDecisao(
       Date.now(),
       data,
       d.tipo,
-      d.escopo ?? null,
-      d.fato,
+      escopo || null,
+      fato,
       d.porque ?? null,
       d.alternativas ?? null,
       d.refs?.length ? JSON.stringify(d.refs) : null,
