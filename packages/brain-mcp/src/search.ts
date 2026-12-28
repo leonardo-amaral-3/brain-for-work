@@ -25,7 +25,7 @@ const STOPWORDS = new Set(
 );
 
 // Vocabulário de sinônimos: o jeito que a pergunta é feita raramente é o jeito que o documento
-// foi escrito. Nasce vazio; o vocabulário vem da config efetiva (padrão, preset, pack e o
+// foi escrito. Nasce vazio; o vocabulário vem da config efetiva (padrão, pack e o
 // `sinonimos` do config), registrado no boot por `registrarSinonimos`. Estes termos entram SÓ na
 // passada OR — no AND eles destruiriam a precisão.
 const SINONIMOS: Record<string, string[]> = {};

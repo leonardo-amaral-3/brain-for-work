@@ -39,10 +39,9 @@ de `vars` e qualquer variável de ambiente. Variável indefinida é erro no boot
 | `notas` | notas soltas do produto | tudo que não é de um repo |
 
 Outras chaves: `github.repos` (lista `owner/repo` para sincronizar cards e PRs), `git.repos` (caminho
-local mais nome), `codeExtensions`, `excludeDirs`, `excludeFiles`, `maxCodeFileBytes`, e as quatro abaixo.
+local mais nome), `codeExtensions`, `excludeDirs`, `excludeFiles`, `maxCodeFileBytes`, e as três abaixo.
 
 - `pack`: pasta ou arquivo de um [pack de domínio](pack.pt-BR.md).
-- `preset`: o preset de política (padrão `gm-github`); `null` desliga preset e política do pack.
 - `dados`: onde moram os espelhos `git`/`github` (`BRAIN_DATA` vence; padrão `<pacote>/data`). Se mudar,
   mude junto as duas roots `data/...`.
 - `escrita.comentarioNoCard`: os únicos repos onde o `lembrar` pode publicar uma decisão como comentário
@@ -76,12 +75,6 @@ menos estes) separam as fontes cujo caminho não diz a que workspace pertencem (
 estrutura de pastas, o cofre do Obsidian e o frontmatter das notas estão em
 [workspace-e-obsidian.md](workspace-e-obsidian.md).
 
-## 3. O `CLAUDE.md` do workspace
-
-A esteira não tem id de board escrito nas skills: lê as seções `## Board` e `## Convenções da esteira` do
-`CLAUDE.md` do workspace. Copie `templates/CLAUDE.example.md` para a raiz do workspace e preencha; o
-template traz os comandos `gh` que descobrem cada id. Sem isso a esteira para e pergunta.
-
 ## Variáveis de ambiente
 
 | Variável | Efeito |
@@ -94,6 +87,6 @@ template traz os comandos `gh` que descobrem cada id. Sem isso a esteira para e 
 
 ## Conferir
 
-`brain doctor` confere Node, config, índice, registro do MCP e skills duplicadas.
-`node plugins/brain/hooks/config-efetiva.cjs mostrar --mcp <config> --cwd <workspace>` imprime cada valor
+`brain doctor` confere Node, config, índice, registro do MCP e hooks duplicados.
+`node plugins/brain/hooks/brain-resolvedor.cjs mostrar --mcp <config> --cwd <workspace>` imprime cada valor
 efetivo e a camada de onde veio.

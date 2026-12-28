@@ -17,7 +17,7 @@ cd ~/brain-for-work
 ./install.sh            # Windows PowerShell: .\install.ps1
 ```
 
-The installer builds the MCP server, copies skills and hooks into `~/.claude`, wires the hooks in
+The installer builds the MCP server, copies the hooks into `~/.claude`, wires the hooks in
 `~/.claude/settings.json` (keeping a `.bak`), registers the MCP server `brain` and creates the two
 local config files. It is idempotent. `./install.sh --dry-run` shows what it would do.
 

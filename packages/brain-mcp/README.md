@@ -18,7 +18,7 @@ Cada entrada de `roots` no `brain.config.json` tem um `source`, e é por ele que
 | `diario` | notas de sessão no cofre Obsidian, alimentadas pelo hook `SessionEnd` |
 | `decisao` | decisões gravadas pela tool `lembrar` |
 | `memoria` | notas de memória do Claude (`~/.claude/projects/<slug>/memory`) |
-| `mapa` | mapas de arquitetura por repo, gerados pela skill `/mapear` |
+| `mapa` | mapas de arquitetura por repo, escritos por você ou pelo Claude |
 | `notas` | notas soltas do produto que não pertencem a um repo |
 | `code` | código-fonte dos repos (extensões em `codeExtensions`) |
 | `github` | cards/issues e PRs com comentários — coletados via `gh` |
@@ -171,7 +171,7 @@ todo processo se eleger líder e o comportamento anterior voltar.
 ## Qualidade da busca
 
 `npm run eval -- --base origin/dev` é **portão**: mudança em `src/` que piora o ranking não vira PR.
-Quem declara isso é o `CLAUDE.md` do repo, na `## A esteira`. Nenhum hook barra a PR fisicamente; o
+Quem declara isso é o `CLAUDE.md` do repo, na `## Com o que cada mudança fecha`. Nenhum hook barra a PR fisicamente; o
 que a barra é a regra escrita lá.
 
 **O que ele mede.** `scripts/golden.json` guarda casos com o documento que deveria vir no topo. A

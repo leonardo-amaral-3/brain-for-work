@@ -83,7 +83,15 @@ try {
   const falsoDir = join(tmp, "falso");
   mkdirSync(bin);
   mkdirSync(falsoDir);
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\nexec node "${join(aqui, "gh-falso.mjs")}" "$@"\n`);
+  // Só o que o --github chama: `gh api --paginate --slurp <rota>`, lido de FALSO_DIR/github-lista.json.
+  const ghFalso = join(tmp, "gh-falso.mjs");
+  writeFileSync(ghFalso, `import { readFileSync } from "node:fs";
+const rota = process.argv.at(-1);
+const l = JSON.parse(readFileSync(process.env.FALSO_DIR + "/github-lista.json", "utf8"));
+const lista = /pulls\\/comments/.test(rota) ? l.comentariosPr : /issues\\/comments/.test(rota) ? l.comentarios : l.issues;
+console.log(JSON.stringify([lista]));
+`);
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\nexec node "${ghFalso}" "$@"\n`);
   chmodSync(join(bin, "gh"), 0o755);
   const env = { PATH: `${bin}:${process.env.PATH}`, FALSO_DIR: falsoDir };
   arq("planning/spec.md", "limpo\n");

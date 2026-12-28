@@ -41,17 +41,15 @@ export interface BrainConfig {
   vars?: Record<string, string>;
   /** Nome do produto, citado na descricao das tools. Ajuda o modelo a saber de que indice se trata. */
   produto: string;
-  /** Sinonimos do SEU dominio, somados aos do padrao, do preset e do pack. Ex.: { "nfe": ["nota", "fiscal"] } */
+  /** Sinonimos do SEU dominio, somados aos do padrao e do pack. Ex.: { "nfe": ["nota", "fiscal"] } */
   sinonimos?: Record<string, string[]>;
   schemaVersion?: number;
   /** Pasta (ou arquivo) de um pack de dominio; veja docs/pack.md. */
   pack?: string;
-  /** Preset de politica; `null` desliga. Padrao: "gm-github". */
-  preset?: string | null;
   exemplos?: Partial<Exemplos>;
   escrita?: unknown;
   dados?: string;
-  /** A config efetiva (padrao -> preset -> pack -> config), montada por config-efetiva.cjs. */
+  /** A config efetiva (padrao -> pack -> config), montada por brain-resolvedor.cjs. */
   efetiva: ConfigEfetiva;
   roots: RootConfig[];
   codeExtensions: string[];
@@ -69,11 +67,11 @@ export const packageRoot = join(here, "..");
 const barras = (p: string) => p.split("\\").join("/");
 
 /**
- * Leitura do brain.config.json, expansao de ${VAR} e mescla de pack/preset moram em
- * config-efetiva.cjs: o MCP, os hooks e os scripts obtem a mesma config efetiva porque chamam o
+ * Leitura do brain.config.json, expansao de ${VAR} e mescla do pack moram em
+ * brain-resolvedor.cjs: o MCP e os hooks obtem a mesma config efetiva porque chamam o
  * mesmo modulo (o tsc com allowJs o emite ao lado deste arquivo em dist/).
  */
-const resolvedor = createRequire(import.meta.url)("./config-efetiva.cjs") as {
+const resolvedor = createRequire(import.meta.url)("./brain-resolvedor.cjs") as {
   ErroConfig: new (...a: never[]) => Error;
   resolverMcp(a: {
     arquivo: string;

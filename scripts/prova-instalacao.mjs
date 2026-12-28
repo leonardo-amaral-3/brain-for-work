@@ -12,7 +12,7 @@
 //   5. config mínima apontando para `examples/loja-exemplo` do clone, `brain index --full --embed --grafo`
 //      e `brain doctor` (código 0, sem ERRO);
 //   6. sobe o MCP do clone e faz uma `search_context`: a decisão do exemplo tem de vir no rank 1;
-//   7. os dois `plugin.json` e o `marketplace.json` existem no clone.
+//   7. o `plugin.json` e o `marketplace.json` existem no clone.
 // Nunca chama `claude` de verdade nem a rede, e confere que `~/.claude/{skills,hooks,settings.json}` e a entrada
 // `brain` do `~/.claude.json` reais ficaram como estavam.
 //
@@ -204,8 +204,7 @@ exit 0
   const inst = spawnSync("bash", [join(clone, "install.sh"), "--skip-build"], { cwd: clone, env, encoding: "utf8", timeout: 300000 });
   afirmar(inst.status === 0, "install.sh sai com 0", inst.stdout + inst.stderr);
   const manifesto = JSON.parse(readFileSync(join(clone, "manifesto.json"), "utf8"));
-  const skillsEsperadas = manifesto.skills ?? [];
-  afirmar(skillsEsperadas.length > 0 && skillsEsperadas.every((n) => existsSync(join(claudeHome, "skills", n, n.startsWith("_") ? "" : "SKILL.md"))), `as ${skillsEsperadas.length} skills do manifesto estão em CLAUDE_CONFIG_DIR/skills`);
+  afirmar(!existsSync(join(claudeHome, "skills")) || readdirSync(join(claudeHome, "skills")).length === 0, "nenhuma skill instalada: o brain é só MCP e hooks");
   afirmar((manifesto.hooks ?? []).every((h) => existsSync(join(claudeHome, "hooks", h))), "os hooks do manifesto estão em CLAUDE_CONFIG_DIR/hooks");
   const entrada = join(dist, "index.js");
   afirmar(chamadasAdd().length === 1 && chamadasAdd()[0] === `mcp add --scope user brain -- node ${entrada}`, "o instalador registrou o MCP: `claude mcp add --scope user brain -- node <clone>/…/dist/index.js`", chamadasAdd().join("\n"));
@@ -251,8 +250,8 @@ exit 0
   console.log(`    pergunta: "${demo.q}"\n    rank 1:   ${caminhos[0] ?? "(vazio)"}`);
   afirmar(alvos.some((a) => primeiro.endsWith(a) || primeiro.endsWith(`${a}.md`)), `search_context traz ${alvos.join(" ou ")} no rank 1`);
 
-  console.log("6. os plugins e o marketplace estão no clone");
-  for (const p of ["plugins/brain/.claude-plugin/plugin.json", "plugins/gm/.claude-plugin/plugin.json", ".claude-plugin/marketplace.json"]) {
+  console.log("6. o plugin e o marketplace estão no clone");
+  for (const p of ["plugins/brain/.claude-plugin/plugin.json", ".claude-plugin/marketplace.json"]) {
     let valido = false;
     try {
       valido = typeof JSON.parse(readFileSync(join(clone, p), "utf8")).name === "string";

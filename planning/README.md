@@ -4,7 +4,7 @@ The specs and task files of this project no longer live in this repository. The 
 spec names real cards, machines and people; so each new spec lives in a private `planning/` folder next
 to the maintainer's notes, outside the repo.
 
-The layout is the same one the pipeline reads everywhere:
+The layout is the same one the brain reads everywhere:
 
 ```
 planning/<card>-<slug>/
@@ -18,5 +18,5 @@ The numeric prefix is the GitHub card number: the graph ties a feature to its ca
 What this repository keeps instead: `examples/loja-exemplo/planning/`, a fictional workspace with two
 specs in this exact format, used by the quickstart and the public eval.
 
-To run the pipeline against a workspace of your own, create `planning/` there (the `esteira` skill does
-it) and point the `planning` root of your `brain.config.json` at it.
+In a workspace of your own, create `planning/` there and point the `planning` root of your
+`brain.config.json` at it.

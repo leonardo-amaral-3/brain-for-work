@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Testa os dois plugins (`brain` e `gm`) e o marketplace (F5, R5.2): os JSON são válidos, cada comando de hook
-// aponta para arquivo que existe, os hooks dos dois plugins juntos são os do `registro` do manifesto, nenhum
-// plugin declara servidor MCP, as versões conferem com a do package.json do brain-mcp e cada skill tem SKILL.md com `name:` igual à pasta.
+// Testa o plugin `brain` e o marketplace (F5, R5.2): os JSON são válidos, cada comando de hook
+// aponta para arquivo que existe, os hooks do plugin são os do `registro` do manifesto, o
+// plugin não declara servidor MCP, as versões conferem com a do package.json do brain-mcp e o plugin não traz skill.
 // Sem rede, sem `claude`. Uso: node scripts/plugins-teste.mjs — sai 0 se tudo passa, 1 se algo falha.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -43,9 +43,7 @@ if (semver) {
     ["packages/brain-mcp/package-lock.json (raiz)", lock?.version],
     ['packages/brain-mcp/package-lock.json (packages[""])', lock?.packages?.[""]?.version],
     ["plugins/brain/.claude-plugin/plugin.json", doPlugin("brain")],
-    ["plugins/gm/.claude-plugin/plugin.json", doPlugin("gm")],
     [".claude-plugin/marketplace.json (brain)", doMkt("brain")],
-    [".claude-plugin/marketplace.json (gm)", doMkt("gm")],
   ];
   const d = divergencias(VERSAO, leituras);
   for (const { onde, versao } of d) afirmar(false, `${onde}: versão ${versao}, e o package.json do brain-mcp diz ${VERSAO}`);
@@ -56,7 +54,7 @@ afirmar(divergencias("0.2.0", [["a", "0.2.0"], ["b", "0.2.0"]]).length === 0, "c
 afirmar(divergencias(undefined, [["a", undefined]]).length === 1, "conferência sem fonte não dá ok");
 
 console.log("marketplace.json");
-afirmar(mkt?.plugins?.map((p) => p.name).sort().join() === "brain,gm", "lista os plugins brain e gm");
+afirmar(mkt?.plugins?.map((p) => p.name).sort().join() === "brain", "lista só o plugin brain");
 for (const p of mkt?.plugins ?? []) {
   afirmar(existsSync(join(raiz, p.source, ".claude-plugin", "plugin.json")), `${p.name}: source ${p.source} tem .claude-plugin/plugin.json`);
   if (semver) afirmar(p.version === VERSAO, `${p.name}: versão ${p.version} no marketplace é ${VERSAO}`);
@@ -64,7 +62,7 @@ for (const p of mkt?.plugins ?? []) {
 
 const doRegistro = [];
 const dosPlugins = [];
-for (const nome of ["brain", "gm"]) {
+for (const nome of ["brain"]) {
   console.log(`plugin ${nome}`);
   const pj = json("plugins", nome, ".claude-plugin", "plugin.json");
   const hj = json("plugins", nome, "hooks", "hooks.json");
@@ -81,18 +79,10 @@ for (const nome of ["brain", "gm"]) {
       }
     }
   }
-  const pasta = join(raiz, "plugins", nome, "skills");
-  for (const s of existsSync(pasta) ? readdirSync(pasta, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("_")) : []) {
-    const md = join(pasta, s.name, "SKILL.md");
-    const nomeNoMd = existsSync(md) ? /^name:\s*(\S+)/m.exec(readFileSync(md, "utf8"))?.[1] : null;
-    afirmar(nomeNoMd === s.name, `skill ${s.name}: SKILL.md com name igual à pasta (${nomeNoMd})`);
-  }
+  afirmar(!existsSync(join(raiz, "plugins", nome, "skills")), "sem skills: o brain é só servidor MCP e hooks");
 }
 for (const d of manifesto?.registro ?? []) doRegistro.push([d.evento, d.matcher ?? "", d.arquivo, d.if ?? "", d.timeout, d.statusMessage ?? ""].join("|"));
-console.log("hooks dos dois plugins x registro do manifesto");
+console.log("hooks do plugin x registro do manifesto");
 afirmar(JSON.stringify([...dosPlugins].sort()) === JSON.stringify([...doRegistro].sort()), "mesmos eventos, matchers, `if`, timeouts e mensagens");
-const gm = json("plugins", "gm", "hooks", "hooks.json");
-afirmar(Object.values(gm?.hooks ?? {}).flat().flatMap((g) => g.hooks).every((h) => /(falas|portao-pr)\.js"$/.test(h.command)), "o plugin gm liga só falas.js e portao-pr.js");
-
 console.log(falhas === 0 ? "\ntudo certo" : `\n${falhas} falha(s)`);
 process.exit(falhas === 0 ? 0 : 1);

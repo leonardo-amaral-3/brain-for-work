@@ -17,7 +17,7 @@ cd ~/brain-for-work
 ./install.sh            # Windows PowerShell: .\install.ps1
 ```
 
-O instalador compila o servidor MCP, copia skills e hooks para `~/.claude`, liga os hooks no
+O instalador compila o servidor MCP, copia os hooks para `~/.claude`, liga os hooks no
 `~/.claude/settings.json` (guardando um `.bak`), registra o MCP `brain` e cria os dois arquivos de
 config locais. É idempotente. `./install.sh --dry-run` mostra o que faria.
 

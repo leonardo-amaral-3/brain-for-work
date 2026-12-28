@@ -133,7 +133,7 @@ passo 'Copiando skills e hooks para ~/.claude'
 [ -f "$MANIFESTO" ] || { echo "manifesto.json nao encontrado em $REPO." >&2; exit 1; }
 MANIFESTO_SKILLS="$(manifesto skills)" || exit 1
 MANIFESTO_HOOKS="$(manifesto hooks)" || exit 1
-[ -n "$MANIFESTO_SKILLS" ] && [ -n "$MANIFESTO_HOOKS" ] || { echo "manifesto.json sem skills ou sem hooks." >&2; exit 1; }
+[ -n "$MANIFESTO_HOOKS" ] || { echo "manifesto.json sem hooks." >&2; exit 1; }
 if [ "$DRY" = 1 ]; then
   diz "-> $CLAUDE_HOME/skills/  e  $CLAUDE_HOME/hooks/  (so o que o manifesto.json lista)"
 else
@@ -168,7 +168,7 @@ fi
 # ------------------------------------------------------------------ 5. settings.json
 passo 'Ligando os hooks no settings.json'
 if [ "$DRY" = 1 ]; then
-  diz "registro do manifesto.json: SessionStart -> brain-briefing.js ; SessionEnd -> obsidian-diario.js ; UserPromptSubmit -> brain-contexto.js, falas.js ; PreToolUse (Bash) -> portao-pr.js"
+  diz "registro do manifesto.json: SessionStart -> brain-briefing.js ; SessionEnd -> obsidian-diario.js ; UserPromptSubmit -> brain-contexto.js"
 else
   # A fusao e feita em node porque jq nao e pre-requisito e node ja e. O que ligar vem do manifesto.json.
   CLAUDE_HOME="$(nativo "$CLAUDE_HOME")" MANIFESTO="$(nativo "$MANIFESTO")" node - <<'JS'

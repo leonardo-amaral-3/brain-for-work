@@ -85,7 +85,7 @@ MANIFESTO_SKILLS="$(manifesto skills)" || { echo "erro: $MANIFESTO ilegivel." >&
 HOOKS_VERSIONADOS="$(manifesto hooks)" || exit 2
 ANTIGAS_SKILLS="$(manifesto antigas.skills)"
 ANTIGAS_HOOKS="$(manifesto antigas.hooks)"
-[ -n "$MANIFESTO_SKILLS" ] && [ -n "$HOOKS_VERSIONADOS" ] || { echo "erro: $MANIFESTO sem skills ou sem hooks." >&2; exit 2; }
+[ -n "$HOOKS_VERSIONADOS" ] || { echo "erro: $MANIFESTO sem hooks." >&2; exit 2; }
 
 # ------------------------------------------------- de qual worktree veio a instalacao viva
 # O destino e unico e global (~/.claude) e as worktrees sao varias: sem marcador, a ultima que
@@ -147,8 +147,7 @@ for nome in $MANIFESTO_SKILLS; do
   pares+=("$REPO/$orig::$CLAUDE_HOME/skills/$nome::")
 done
 # Lista fixa, e nao a pasta inteira: a instalacao guarda copia de seguranca (.bak, .pre-detach)
-# e pode ter hook de terceiro. A mesma lista e o gabarito do relato de orfao la embaixo. Um par por hook:
-# eles saem de duas pastas (plugins/brain/hooks e plugins/gm/hooks).
+# e pode ter hook de terceiro. A mesma lista e o gabarito do relato de orfao la embaixo. Um par por hook.
 for arq in $HOOKS_VERSIONADOS; do
   orig="$(origem_de hooks "$arq")" || exit 2
   pares+=("$REPO/$orig::$CLAUDE_HOME/hooks::$arq")

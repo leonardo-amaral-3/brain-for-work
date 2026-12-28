@@ -380,7 +380,7 @@ async function casoEventos() {
     // serve: responde `timeout` em 2000 ms, antes do prazo de 2200 ms do hook (brain-contexto.js).
     const pastaPrazo = join(tmp, "hooks-prazo");
     fs.mkdirSync(pastaPrazo);
-    for (const f of ["brain-contexto.js", "brain-config.js", "config-efetiva.cjs", "telemetria.js"]) fs.copyFileSync(join(repo, "plugins", "brain", "hooks", f), join(pastaPrazo, f));
+    for (const f of ["brain-contexto.js", "brain-config.js", "brain-resolvedor.cjs", "telemetria.js"]) fs.copyFileSync(join(repo, "plugins", "brain", "hooks", f), join(pastaPrazo, f));
     fs.writeFileSync(join(pastaPrazo, "jev.js"), "module.exports = { ligado: () => true, julgar: () => new Promise(() => {}) };\n");
 
     const casos = [
@@ -612,8 +612,6 @@ async function casoPoluicao() {
   const sessao = `poluicao-${randomBytes(6).toString("hex")}`;
   const suites = [
     { nome: "npm run jev", args: [join(root, "scripts", "jev.mjs")], cwd: root },
-    { nome: "classificar-parada-teste", args: [join(repo, "scripts", "classificar-parada-teste.mjs")], cwd: repo },
-    { nome: "gm-triage-jev-teste", args: [join(repo, "scripts", "gm-triage-jev-teste.mjs")], cwd: repo },
   ];
   const casa = process.env.CLAUDE_CONFIG_DIR || join(os.homedir(), ".claude");
   const lugares = new Set([join(casa, "brain-telemetria")]);

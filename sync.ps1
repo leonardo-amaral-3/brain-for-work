@@ -71,14 +71,14 @@ if ($RemoverAntigas -and $Acao -ne 'push') { throw '-RemoverAntigas so vale no p
 $manifestoPath = Join-Path $repo 'manifesto.json'
 if (-not (Test-Path $manifestoPath)) { throw "$manifestoPath nao existe; sem ele nao sei o que a instalacao leva." }
 $manifesto = Get-Content $manifestoPath -Raw | ConvertFrom-Json
-$manifestoSkills = @($manifesto.skills)
+$manifestoSkills = @($manifesto.skills | Where-Object { $_ })
 $hooksVersionados = @($manifesto.hooks)
 $antigasSkills = @($manifesto.antigas.skills | Where-Object { $_ })
 $antigasHooks = @($manifesto.antigas.hooks | Where-Object { $_ })
 # Arquivos do consumidor (golden set, casos do smoke) que moram na instalacao e nunca no repo publico:
 # nem o status os compara, nem o pull os traz, nem o push os apaga. Casa pelo nome do arquivo.
 $privados = @($manifesto.privados | Where-Object { $_ })
-if ($manifestoSkills.Count -eq 0 -or $hooksVersionados.Count -eq 0) { throw 'manifesto.json sem skills ou sem hooks.' }
+if ($hooksVersionados.Count -eq 0) { throw 'manifesto.json sem hooks.' }
 # skills e hooks viram caminho de copia: so nome simples, sem / nem .. nem espaco.
 foreach ($lista in @('skills', 'hooks')) {
   $ruins = @(@($manifesto.$lista) | Where-Object { -not ($_ -is [string]) -or $_ -notmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*$' })
