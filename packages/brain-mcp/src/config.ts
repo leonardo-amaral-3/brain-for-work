@@ -162,9 +162,11 @@ export const dbPath = process.env.BRAIN_DB || join(packageRoot, "data", "brain.d
  * `BRAIN_LEASE_TTL_MS=0` NÃO serve para isto: faz o OPOSTO — todo lease nasce vencido e TODO
  * processo se elege líder (`lease.ts:24-29`, provado pelo caso `ttl-zero-desliga-o-lease`).
  *
- * Vale exatamente "1". O valor é escrito por script, nunca adivinhado, e o boot anuncia o modo
- * no stderr: um valor errado aparece como "boot (líder)" na primeira linha de log, e não como
- * silêncio. `aquecer()` continua rodando neste modo — o eval precisa da metade semântica; é só o
+ * É também o perfil dos agentes: sem `reindex`, sem GitHub, sem `supersede`. Nele o `lembrar` ainda grava a decisão, a
+ * ligação no grafo e o vetor dela.
+ *
+ * Qualquer valor liga, menos vazio, "0" e "false": quem errou o valor queria a restrição, e o erro tem de fechar, não
+ * abrir. O boot anuncia o modo no stderr. `aquecer()` continua rodando neste modo — o eval precisa da metade semântica; é só o
  * trabalho pesado que some.
  */
-export const SOMENTE_CONSULTA = process.env.BRAIN_SOMENTE_CONSULTA === "1";
+export const SOMENTE_CONSULTA = !/^(0|false|)$/i.test((process.env.BRAIN_SOMENTE_CONSULTA ?? "").trim());

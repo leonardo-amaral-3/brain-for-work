@@ -31,6 +31,7 @@ try {
   const sem = rodar("sem", false);
   afirmar(!/--resume|bypassPermissions/.test(sem.chamadas) && sem.chamadas.trim() !== "", "sem a skill: não retoma a sessão, só pede título e resumo"); // sem-dominio:ignorar (nome do modo da CLI)
   afirmar(sem.arq === "2026-01-01 Um titulo novo.md" && !/diario`|andamento|falhou/.test(sem.texto), "sem a skill: a nota ganha título e não cita /diario nem falha");
+  afirmar(/--tools\s+--strict-mcp-config/.test(sem.chamadas) && /fez algo/.test(sem.texto.split("---").pop()) && !/_\(pendente/.test(sem.texto), "sem a skill: a chamada não tem tool nem MCP, e o corpo sai de pendente");
   const com = rodar("com", true);
   afirmar(/--resume abc-1/.test(com.chamadas), "com a skill: retoma a sessão");
 } finally {

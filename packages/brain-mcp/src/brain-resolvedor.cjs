@@ -486,7 +486,7 @@ function comandoMostrar(argv, saida) {
       descreverEfetiva(`MCP (${mcp.arquivo})`, e, [
         `decisoes: ${dec ? dec.path : "(nenhuma raiz decisao)"}`,
         `dados: ${e.dados || "(padrão: <pacote>/data)"}`,
-        `escrita: ${e.escrita === null ? "ausente (config legada)" : JSON.stringify(e.escrita)}`,
+        `escrita: ${e.escrita === null ? "ausente (nunca publica no GitHub)" : JSON.stringify(e.escrita)}`,
         `alvos de escrita externa: ${
           e.escrita && Array.isArray(e.escrita.comentarioNoCard) ? e.escrita.comentarioNoCard.join(", ") || "(nenhum)" : "(nenhum declarado)"
         }`,

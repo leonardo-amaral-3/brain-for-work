@@ -79,7 +79,7 @@ function rodarDiario() {
 // Fallback do desenho antigo: TITULO + RESUMO numa chamada curta ao haiku.
 function tituloBarato() {
   try {
-    const saida = cp.execSync('claude -p --model haiku', {
+    const saida = cp.execSync('claude -p --model haiku --tools "" --strict-mcp-config', { // so texto: nenhuma tool, nenhum MCP
       input: 'Sessao de trabalho de programacao. O usuario disse:\n' + p.material +
         '\n\nResponda EXATAMENTE duas linhas, em pt-BR, sem aspas e sem barra:\n' +
         'TITULO: <3 a 6 palavras, sem pontuacao>\nRESUMO: <uma frase de ate 140 caracteres dizendo o que a sessao fez ou decidiu>',
@@ -95,7 +95,10 @@ function tituloBarato() {
     let nota = acharNota(); if (!nota) return false;
     if (resumo) {
       const cur = fs.readFileSync(nota, 'utf8');
-      if (/^resumo: .*$/m.test(cur)) fs.writeFileSync(nota, cur.replace(/^resumo: .*$/m, () => 'resumo: "' + resumo + '"'));
+      // Sem a skill, este resumo e o final: o corpo sai de "pendente", senao cada fim de sessao pagaria outro.
+      const corpo = temSkillDiario() ? cur : cur.replace(/_\(pendente[^)]*\)_/, () => resumo);
+      const nova = corpo.replace(/^resumo: .*$/m, () => 'resumo: "' + resumo + '"');
+      if (nova !== cur) fs.writeFileSync(nota, nova);
     }
     if (titulo) {
       let alvo = path.join(p.dir, p.dia + ' ' + titulo + '.md');

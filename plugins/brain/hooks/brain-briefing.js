@@ -48,11 +48,13 @@ process.stdin.on('end', () => {
       for (const r of rows) linhas.push('  ' + fmt(r));
     };
 
+    // Decisao de agente ([agente] no titulo) fica de fora: ele pode ter lido texto de terceiro, e o briefing entra em
+    // toda sessao. Ela segue na busca, marcada.
     // Decisoes primeiro: e o que muda o que se pode fazer, nao so o que mudou.
     push(
       'Decisoes registradas:',
       db.prepare(
-        "SELECT title, data FROM docs WHERE source='decisao' AND data >= ? " +
+        "SELECT title, data FROM docs WHERE source='decisao' AND data >= ? AND title NOT LIKE '[agente]%' " +
           'AND (path LIKE ? OR path LIKE ?) ORDER BY data DESC LIMIT 6'
       ).all(corte, pref, pref2),
       (r) => `${r.data} — ${r.title.slice(0, 110)}`

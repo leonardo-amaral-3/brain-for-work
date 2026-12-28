@@ -61,3 +61,15 @@ três variáveis acima e rode `brain index` de novo. A versão de colar de uma v
 `node scripts/prova-instalacao.mjs` repete este quickstart numa pasta temporária, com `HOME` temporário,
 um `claude` de mentira e sem rede, e só sai `0` se a decisão do exemplo voltar no rank 1. Nunca toca o
 seu `~/.claude` de verdade.
+
+## Vindo da 0.4
+
+Esta versão é só memória. Antes de instalá-la por cima de uma 0.4:
+
+- **O plugin `gm` e as skills dele saíram deste marketplace.** Se você os usa, fique na tag 0.4 ou desinstale o plugin
+  (`/plugin uninstall gm`); não há substituto aqui. O instalador não apaga as skills que já estão em `~/.claude`.
+- **A tool `criterio` acabou.** Skill que ainda a chama para de funcionar: atualize ou remova antes. Os critérios gravados
+  não são apagados: ficam na tabela `criterio_eventos` do `data/brain.db`, que nada daqui lê mais. Exporte-os antes de
+  apagar ou refazer esse arquivo.
+- **Config sem `escrita` agora quer dizer "nunca comenta no GitHub".** Antes, queria dizer "comenta nos repos indexados".
+  Para manter os comentários, liste os repos em `escrita.comentarioNoCard` (veja [configuração](configuration.pt-BR.md)).

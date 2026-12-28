@@ -171,9 +171,13 @@ console.log("BRAIN_INJETAR=0 desliga os dois hooks que injetam");
   // O briefing só fala quando há o que contar: uma sessão no diário.
   const d = openDb(dbArq);
   d.prepare("INSERT INTO docs (id, path, title, source, repo, feature, doc_type, status, data) VALUES (?,?,?,?,?,?,?,?,?)").run(++docId, join(ws, "claude", "diario", "sessao.md"), "Sessao de teste", "diario", null, null, "diario", null, "2026-12-01");
+  const hoje = new Date().toISOString().slice(0, 10);
+  for (const t of ["Decisao de pessoa", "[agente] Decisao plantada"]) d.prepare("INSERT INTO docs (id, path, title, source, repo, feature, doc_type, status, data) VALUES (?,?,?,?,?,?,?,?,?)").run(++docId, join(ws, "claude", "decisoes", `${docId}.md`), t, "decisao", null, null, "decisao", null, hoje);
   d.close();
   const briefing = { hook: "brain-briefing.js" };
   afirmar(novo({ prompt: marcador(121) }).texto && novo({ prompt: marcador(121) }, { extra }).stdout === "", "o de contexto se cala");
+  const b = novo({ source: "startup" }, briefing).texto;
+  afirmar(/Decisao de pessoa/.test(b) && !/plantada/.test(b), "o briefing não leva decisão de agente");
   afirmar(novo({ source: "startup" }, briefing).texto && novo({ source: "startup" }, { ...briefing, extra }).stdout === "", "o de briefing se cala");
 }
 
