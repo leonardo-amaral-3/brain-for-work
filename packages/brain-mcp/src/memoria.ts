@@ -9,7 +9,7 @@
 // detectar que uma decisão nova fala do mesmo assunto que uma antiga.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { SOMENTE_CONSULTA, loadConfig } from "./config.js";
@@ -207,8 +207,10 @@ export async function registrarDecisao(
   const dir = dirDecisoes();
   mkdirSync(dir, { recursive: true });
   const data = hoje();
-  const nome = `${data}-${slug(d.fato) || "decisao"}.md`;
-  const caminho = join(dir, nome);
+  // Duas decisões do mesmo dia podem começar com as mesmas palavras: a segunda ganha um número, nunca apaga a primeira.
+  const nome = `${data}-${slug(d.fato) || "decisao"}`;
+  let caminho = join(dir, `${nome}.md`);
+  for (let i = 2; existsSync(caminho); i++) caminho = join(dir, `${nome}-${i}.md`);
 
   // Título é a primeira frase; se precisar cortar, corta na palavra inteira.
   const primeira = d.fato.split(/(?<=[.!?])\s/)[0];

@@ -559,8 +559,8 @@ export function registerTools(
         "Use assim que algo for decidido durante a sessão — não espere o fim da sessão: se a sessão morrer antes, " +
         "o conhecimento se perde. Registre o que foi decidido, POR QUÊ, e o que foi descartado (o descartado é a " +
         "parte que mais se perde e a que mais evita retrabalho depois). " +
-        "A tool devolve decisões anteriores do mesmo escopo que falam do mesmo assunto — leia antes de confirmar: " +
-        "se alguma contradiz esta, passe o id dela em 'supersede'.",
+        "A tool devolve decisões anteriores do mesmo escopo que falam do mesmo assunto — leia antes de confirmar" +
+        (SOMENTE_CONSULTA ? "; se alguma contradiz esta, avise quem conduz a sessão." : ": se alguma contradiz esta, passe o id dela em 'supersede'."),
       inputSchema: {
         fato: z.string().min(10).describe("O que foi decidido/descoberto, em uma ou duas frases"),
         tipo: z
@@ -574,13 +574,12 @@ export function registerTools(
         porque: z.string().optional().describe("a razão — é isto que evita refazer a discussão depois"),
         alternativas: z.string().optional().describe("o que foi considerado e descartado, e por quê"),
         refs: z.array(z.string()).optional().describe("links, paths, PRs relacionados"),
-        supersede: z.number().int().optional().describe("id de uma decisão anterior que esta substitui"),
+        // O agente (somente-consulta) pode ter lido texto de terceiro: ele acrescenta decisão, mas não aposenta a de
+        // outra pessoa. Sem o campo no esquema, o SDK descarta o que vier nele.
+        ...(SOMENTE_CONSULTA ? {} : { supersede: z.number().int().optional().describe("id de uma decisão anterior que esta substitui") }),
       },
     },
-    async (args) => {
-      // O agente pode ter lido texto de terceiro: ele acrescenta decisão, mas não tira de cena a de outra pessoa.
-      if (SOMENTE_CONSULTA && args.supersede)
-        return text("Não gravei: este servidor (somente-consulta) não aposenta decisão. Grave sem `supersede` e diga no `porque` qual ela contradiz; uma sessão normal faz a troca.");
+    async (args: { fato: string; tipo?: "decisao" | "descoberta" | "restricao" | "pendencia"; escopo?: string; porque?: string; alternativas?: string; refs?: string[]; supersede?: number }) => {
       const relacionadas = await decisoesRelacionadas(db, args.fato, args.escopo);
       const r = await registrarDecisao(db, grafo, {
         fato: args.fato,
@@ -608,7 +607,7 @@ export function registerTools(
       } catch (err) {
         console.error("[brain] contradicao: aviso sem marca:", (err as Error).message);
       }
-      const aviso = formatarAviso(relacionadas, marcas);
+      const aviso = formatarAviso(relacionadas, marcas, !SOMENTE_CONSULTA);
       // R3.4: diz onde foi (ou por que nao foi) o comentario no card. Escopo que nao e card tem
       // motivo vazio e nao ganha linha.
       const pub = r.publicacao.onde

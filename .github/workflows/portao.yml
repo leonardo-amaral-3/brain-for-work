@@ -8,8 +8,8 @@
 #
 # O script roda da BASE (a `dev`, na raiz do workspace), não da PR: uma PR que mexe em `portao-pr.mjs` ou em
 # `lib/` não muda o juiz que a julga. A PR entra só como dado, em `pr/` (o git, para ancestralidade e diff), e
-# nunca divide caminho com o juiz. Enquanto a base ainda não tem o script (a PR que o traz), o check avisa e
-# não julga: esse buraco fecha com o merge dela.
+# nunca divide caminho com o juiz. Desde a separação da esteira o script mora em outro repo: sem ele na
+# base, o check avisa e NÃO julga (verde aqui não quer dizer conferido). Continua existindo porque a `dev` o exige.
 # Limite: com `pull_request`, roda a versão DESTE arquivo que está na PR, e uma PR pode também criar outro
 # workflow com um job `portao`. Fechar isso é da configuração do repo (check obrigatório preso à fonte, ou
 # workflow obrigatório por ruleset), não deste arquivo: card #135.
@@ -44,9 +44,9 @@ jobs:
           path: pr
           fetch-depth: 0
           persist-credentials: false
-      - name: Base sem o portão (transição)
+      - name: Base sem o portão (o check não julga)
         if: hashFiles('plugins/gm/skills/_esteira/portao-pr.mjs') == ''
-        run: echo "::warning::a base ainda não tem plugins/gm/skills/_esteira/portao-pr.mjs; o check não julga esta PR"
+        run: echo "::warning::o script do portão mora no repo da esteira: este check NÃO julgou a PR"
       - name: Portão de achados
         if: hashFiles('plugins/gm/skills/_esteira/portao-pr.mjs') != ''
         run: node plugins/gm/skills/_esteira/portao-pr.mjs --so-comentarios --repo "$GITHUB_REPOSITORY" --base "$BASE_REF" --pr "$PR_NUMBER" --cwd "$GITHUB_WORKSPACE/pr"

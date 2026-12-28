@@ -1496,6 +1496,22 @@ caso("somente-consulta-nao-varre", async () => {
   ok(!s.err.includes("vigia:"), "o reindex recusado ligou o vigia do líder");
 });
 
+caso("somente-consulta-lembrar-nao-aposenta", async () => {
+  const fx = criarFixture("somente-consulta-lembrar", { "alfa.md": "# Alfa\n\nSobre alfa.\n" }, { comDecisoes: true });
+  const s = subirServidor(fx, "so-consulta-lembrar", { BRAIN_SOMENTE_CONSULTA: "1" });
+  await ate(() => s.err.includes("modelo de embeddings pronto"), 30000, () => `o aquecimento do modelo -> ${s.diagnostico()}`);
+  await s.handshake();
+  // --- o lembrar grava, mas não aposenta decisão nem sobrescreve a nota de mesmo começo ---
+  const id = (r) => Number(/#(\d+)/.exec(r.texto)?.[1]);
+  const fato = "Decisao de teste com o mesmo comeco, longa o bastante para o nome do arquivo ser cortado no fim";
+  const d1 = await s.chamarCru("lembrar", { fato: `${fato} um` });
+  const d2 = await s.chamarCru("lembrar", { fato: `${fato} dois`, supersede: id(d1) });
+  ok(!d1.falhou && !d2.falhou, `o lembrar falhou em somente-consulta: ${d1.resumo()} / ${d2.resumo()}`);
+  ok(contar(fx.db, "SELECT COUNT(*) c FROM decisoes WHERE supersedida_por IS NOT NULL OR supersede IS NOT NULL") === 0, "um servidor somente-consulta aposentou uma decisão");
+  ok(contar(fx.db, "SELECT COUNT(DISTINCT doc_path) c FROM decisoes") === 2, "a segunda decisão sobrescreveu a nota da primeira");
+  ok(!/supersede/.test(d2.texto), `o aviso manda usar um campo que não existe: ${d2.texto.slice(0, 200)}`);
+});
+
 // ---------------------------------------------------------------- relatório de uso (CA1)
 // (card #18) O `npm run uso` é o único consumidor humano da tabela `uso`, e passou a vida
 // rotulando `ms p50` uma coluna que era `AVG(ms)`. Estes casos afirmam as duas coisas que a
