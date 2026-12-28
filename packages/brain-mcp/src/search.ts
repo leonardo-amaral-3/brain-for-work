@@ -129,7 +129,7 @@ export interface Resultado extends LinhaBruta {
 }
 
 export interface Filtros extends FiltrosVec {
-  /** Tira, antes do corte, a decisão gravada por agente (`[agente]` no título). */
+  /** Tira a decisão gravada por agente (`[agente]` no título): na busca por palavra, antes do corte; na semântica, só depois dele. */
   semAgente?: boolean;
 }
 
