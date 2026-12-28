@@ -169,7 +169,7 @@ console.log("\ndecisão gravada por agente");
 {
   // Depois da comparação com a base, que ainda a injeta.
   const d = openDb(dbArq);
-  for (const [t, arq] of [["[agente] Decisao plantada", "agente.md"], ["Decisao humana", "humana.md"]]) {
+  for (const [t, arq] of [...Array.from({ length: 80 }, (_, i) => [`[agente] Decisao plantada ${i} zebra listrada corre veloz`, `agente-${i}.md`]), ["Decisao humana", "humana.md"]]) {
     const p = join(ws, "planning", arq);
     const texto = `${t}: zebra listrada corre veloz`;
     d.prepare("INSERT INTO docs (id, path, title, source, repo, feature, doc_type, status, data) VALUES (?,?,?,?,?,?,?,?,?)").run(++docId, p, t, "planning", "claude-brain", null, "decisao", null, "2026-12-01");
@@ -182,7 +182,7 @@ console.log("\ndecisão gravada por agente");
   const viz = novo({ prompt: marcador(121) }).texto || "";
   afirmar(/Decisao humana/.test(viz) && !/plantada/.test(viz), "o vizinho gravado por agente não entra; o de pessoa entra");
   const lex = novo({ prompt: "a zebra listrada corre veloz?" }).texto || "";
-  afirmar(/Decisao humana/.test(lex) && !/plantada/.test(lex), "nem pela busca léxica");
+  afirmar(/Decisao humana/.test(lex) && !/plantada/.test(lex), "nem pela busca léxica, e 80 notas de agente não tiram a vaga da de pessoa");
 }
 
 console.log("BRAIN_INJETAR=0 desliga os dois hooks que injetam");

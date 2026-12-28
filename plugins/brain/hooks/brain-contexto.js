@@ -699,12 +699,13 @@ const itensDoPasso5 = (primeiros, achados, jev) => {
     // vec=null: a metade semantica exige carregar o transformer, caro demais por prompt.
     // O Buscador degrada sozinho para lexico puro (~90ms).
     const tBusca = Date.now();
-    const { resultados } = await new Buscador(db, null).buscar(alvo, {}, LIMITE_BRUTO);
+    const { resultados } = await new Buscador(db, null).buscar(alvo, { semAgente: true }, LIMITE_BRUTO);
     reg.ms_busca = Date.now() - tBusca;
 
     const pref = barras(ws.prefixo);
     const lista = (ws.repos || ws.exceto || []).map((s) => String(s).toLowerCase());
     const daqui = (r) => {
+      // O filtro da busca ja as tira antes do corte; aqui e para um dist antigo, que o ignora.
       if (deAgente(r.title) || deAgente(r.breadcrumb)) return false;
       if (POR_PATH.has(r.source)) return barras(r.path).startsWith(pref);
       const repo = String(r.repo || '').toLowerCase();
