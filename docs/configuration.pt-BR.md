@@ -34,15 +34,14 @@ de `vars` e qualquer variável de ambiente. Variável indefinida é erro no boot
 | `git` | `${BRAIN_ROOT}/data/git/docs` | histórico de commits, preenchido pelo sync do `git` |
 | `diario` | `<workspace>/claude/diario` | notas de sessão (o hook SessionEnd escreve aqui) |
 | `decisao` | `<workspace>/claude/decisoes` | decisões gravadas pela tool `lembrar` |
-| `mapa` | `<workspace>/claude/mapas` | mapas de arquitetura (skill `mapear`) |
+| `mapa` | `<workspace>/claude/mapas` | mapas de arquitetura (escritos por você ou pelo Claude) |
 | `memoria` | `~/.claude/projects/<slug>/memory` | memória do Claude naquele projeto |
 | `notas` | notas soltas do produto | tudo que não é de um repo |
 
 Outras chaves: `github.repos` (lista `owner/repo` para sincronizar cards e PRs), `git.repos` (caminho
-local mais nome), `codeExtensions`, `excludeDirs`, `excludeFiles`, `maxCodeFileBytes`, e as quatro abaixo.
+local mais nome), `codeExtensions`, `excludeDirs`, `excludeFiles`, `maxCodeFileBytes`, e as três abaixo.
 
 - `pack`: pasta ou arquivo de um [pack de domínio](pack.pt-BR.md).
-- `preset`: o preset de política (padrão `gm-github`); `null` desliga preset e política do pack.
 - `dados`: onde moram os espelhos `git`/`github` (`BRAIN_DATA` vence; padrão `<pacote>/data`). Se mudar,
   mude junto as duas roots `data/...`.
 - `escrita.comentarioNoCard`: os únicos repos onde o `lembrar` pode publicar uma decisão como comentário
@@ -76,12 +75,6 @@ menos estes) separam as fontes cujo caminho não diz a que workspace pertencem (
 estrutura de pastas, o cofre do Obsidian e o frontmatter das notas estão em
 [workspace-e-obsidian.md](workspace-e-obsidian.md).
 
-## 3. O `CLAUDE.md` do workspace
-
-A esteira não tem id de board escrito nas skills: lê as seções `## Board` e `## Convenções da esteira` do
-`CLAUDE.md` do workspace. Copie `templates/CLAUDE.example.md` para a raiz do workspace e preencha; o
-template traz os comandos `gh` que descobrem cada id. Sem isso a esteira para e pergunta.
-
 ## Variáveis de ambiente
 
 | Variável | Efeito |
@@ -89,11 +82,12 @@ template traz os comandos `gh` que descobrem cada id. Sem isso a esteira para e 
 | `BRAIN_CONFIG` | outro `brain.config.json` |
 | `BRAIN_DB` | outro banco do índice |
 | `BRAIN_DATA` | onde moram os espelhos `git`/`github` |
-| `BRAIN_SOMENTE_CONSULTA=1` | servidor que só consulta: sem lease, sem varredura, sem escrita |
+| `BRAIN_SOMENTE_CONSULTA=1` | o perfil para agentes (qualquer valor liga, menos vazio, `0` e `false`): sem `reindex`, sem lease, sem varredura, sem sync nem comentário no GitHub; o `lembrar` ainda grava a decisão no local (marcada com `[agente]`, sem `supersede`; ela aparece na busca, mas os hooks de briefing e contexto nunca a injetam), o juiz externo opcional ainda roda se você o ligou, e a tabela `uso` ainda registra as chamadas. No ambiente da sessão inteira, o hook do diário não grava nota |
+| `BRAIN_INJETAR=0` | os hooks de briefing e de contexto não injetam nada naquela sessão; o hook do diário ainda grava a nota (o enriquecimento dele se desliga com `DIARIO_ENRIQUECER=0`) |
 | `BRAIN_JEV`, `TYPESAFE_API_KEY` | juiz externo opcional, desligado por padrão ([segurança](security.pt-BR.md)) |
 
 ## Conferir
 
-`brain doctor` confere Node, config, índice, registro do MCP e skills duplicadas.
-`node plugins/brain/hooks/config-efetiva.cjs mostrar --mcp <config> --cwd <workspace>` imprime cada valor
+`brain doctor` confere Node, config, índice, registro do MCP e hooks duplicados.
+`node plugins/brain/hooks/brain-resolvedor.cjs mostrar --mcp <config> --cwd <workspace>` imprime cada valor
 efetivo e a camada de onde veio.

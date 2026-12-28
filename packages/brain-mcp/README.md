@@ -18,7 +18,7 @@ Cada entrada de `roots` no `brain.config.json` tem um `source`, e é por ele que
 | `diario` | notas de sessão no cofre Obsidian, alimentadas pelo hook `SessionEnd` |
 | `decisao` | decisões gravadas pela tool `lembrar` |
 | `memoria` | notas de memória do Claude (`~/.claude/projects/<slug>/memory`) |
-| `mapa` | mapas de arquitetura por repo, gerados pela skill `/mapear` |
+| `mapa` | mapas de arquitetura por repo, escritos por você ou pelo Claude |
 | `notas` | notas soltas do produto que não pertencem a um repo |
 | `code` | código-fonte dos repos (extensões em `codeExtensions`) |
 | `github` | cards/issues e PRs com comentários — coletados via `gh` |
@@ -171,7 +171,7 @@ todo processo se eleger líder e o comportamento anterior voltar.
 ## Qualidade da busca
 
 `npm run eval -- --base origin/dev` é **portão**: mudança em `src/` que piora o ranking não vira PR.
-Quem declara isso é o `CLAUDE.md` do repo, na `## A esteira`. Nenhum hook barra a PR fisicamente; o
+Quem declara isso é o `CLAUDE.md` do repo, na `## Com o que cada mudança fecha`. Nenhum hook barra a PR fisicamente; o
 que a barra é a regra escrita lá.
 
 **O que ele mede.** `scripts/golden.json` guarda casos com o documento que deveria vir no topo. A
@@ -319,8 +319,10 @@ Variáveis de ambiente: `BRAIN_CONFIG` aponta para outro `brain.config.json` e `
 banco (úteis para testar sem mexer no seu índice); `BRAIN_LEASE_TTL_MS` ajusta o TTL do lease.
 `BRAIN_CLI_ESPERA_MS` muda os 10 s que a CLI espera antes de recusar (0 = recusa na hora).
 `BRAIN_CONTRADICAO_PRAZO_MS` é o prazo do julgamento de contradição no `lembrar` (padrão 4000; só inteiro de 1 a 2147483647 vale, o teto do `setTimeout`).
-`BRAIN_SOMENTE_CONSULTA=1` sobe um servidor que só consulta: não disputa o lease, não varre, não gera
-embeddings, e a tool `reindex` recusa até com `forcar: true`. Ele ainda aquece o modelo, porque a
+`BRAIN_SOMENTE_CONSULTA=1` (qualquer valor liga, menos vazio, `0` e `false`) sobe um servidor que só consulta: não disputa o lease, não varre, não
+sincroniza nem comenta no GitHub, e não expõe a tool `reindex`. O `lembrar` ainda grava a decisão (arquivo, banco e
+vetor), marcada com `[agente]` e `origem: agente`, mas sem `supersede`: aposentar decisão fica para uma sessão normal, e os hooks de briefing e contexto
+nunca injetam essa decisão. Ele ainda aquece o modelo, porque a
 busca semântica continua valendo. É o modo que o `eval --base` usa contra o snapshot.
 
 ### Jev (opcional, desligado)

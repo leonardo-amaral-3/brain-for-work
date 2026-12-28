@@ -55,7 +55,7 @@ de confiança, veredito) é da seção Ganho, F2.
 ## Privacidade
 
 O diário **nunca** guarda o texto do prompt, o argumento do slash command, a mensagem de erro nem texto
-de trecho. Guarda tamanhos (`alvo_chars`, `alvo_tokens`), o nome do comando (`/gm-spec`; qualquer outra
+de trecho. Guarda tamanhos (`alvo_chars`, `alvo_tokens`), o nome do comando (ex.: `/gm-spec`; qualquer outra
 coisa que comece com barra vira `(outro)`), a chave da entidade resolvida, os **caminhos locais** dos
 candidatos e as probabilidades do Jev. O caminho entra porque é a única chave que liga um trecho
 injetado ao arquivo que a sessão abriu depois; fica na máquina e some em 90 dias.

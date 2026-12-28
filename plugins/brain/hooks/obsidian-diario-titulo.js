@@ -11,7 +11,7 @@
 //    se aqui falhar tudo, a nota so fica com o titulo provisorio.
 //  - o fork recebe --session-id nosso, entao o transcript dele e apagado no
 //    fim: nao polui o projeto nem vira nota duplicada num backfill.
-//  - fallback barato: se o /diario falhar, ainda pedimos TITULO+RESUMO ao haiku.
+//  - sem a skill /diario instalada, ou se ela falhar, pedimos so TITULO+RESUMO ao haiku.
 const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');
@@ -27,13 +27,20 @@ let p = null;
 try {
   p = JSON.parse(fs.readFileSync(pedidoPath, 'utf8'));
   if (!fs.existsSync(p.nota)) process.exit(0);
-  if (rodarDiario()) { marcarLinha(null); }
-  else if (tituloBarato()) { marcarLinha('- _Resumo automático falhou — rode `/diario` numa sessão retomada._\n'); }
-  else { marcarLinha('- _Resumo automático falhou — rode `/diario` numa sessão retomada._\n'); }
+  // A skill /diario e de outro projeto. Sem ela instalada pelo usuario, nada de retomar a sessao: vai direto ao
+  // titulo e resumo baratos, que ja sao o resultado esperado.
+  if (temSkillDiario()) {
+    if (rodarDiario()) marcarLinha(null);
+    else { tituloBarato(); marcarLinha('- _Resumo automático falhou — rode `/diario` numa sessão retomada._\n'); }
+  } else marcarLinha(tituloBarato() ? null : '- _Resumo automático falhou._\n');
 } catch (e) {
   if (process.env.DIARIO_DEBUG) console.error(e);
 } finally {
   try { fs.unlinkSync(pedidoPath); } catch {}
+}
+
+function temSkillDiario() {
+  return fs.existsSync(path.join(require('./brain-config.js').expandir('${CLAUDE_HOME}/skills'), 'diario', 'SKILL.md'));
 }
 
 // Retoma a sessao num fork e roda a skill /diario. true se a nota ficou enriquecida.
@@ -72,7 +79,7 @@ function rodarDiario() {
 // Fallback do desenho antigo: TITULO + RESUMO numa chamada curta ao haiku.
 function tituloBarato() {
   try {
-    const saida = cp.execSync('claude -p --model haiku', {
+    const saida = cp.execSync('claude -p --model haiku --tools "" --strict-mcp-config', { // so texto: nenhuma tool, nenhum MCP
       input: 'Sessao de trabalho de programacao. O usuario disse:\n' + p.material +
         '\n\nResponda EXATAMENTE duas linhas, em pt-BR, sem aspas e sem barra:\n' +
         'TITULO: <3 a 6 palavras, sem pontuacao>\nRESUMO: <uma frase de ate 140 caracteres dizendo o que a sessao fez ou decidiu>',
@@ -88,7 +95,10 @@ function tituloBarato() {
     let nota = acharNota(); if (!nota) return false;
     if (resumo) {
       const cur = fs.readFileSync(nota, 'utf8');
-      if (/^resumo: .*$/m.test(cur)) fs.writeFileSync(nota, cur.replace(/^resumo: .*$/m, () => 'resumo: "' + resumo + '"'));
+      // Sem a skill, este resumo e o final: o corpo sai de "pendente", senao cada fim de sessao pagaria outro.
+      const corpo = temSkillDiario() ? cur : cur.replace(/_\(pendente[^)]*\)_/, () => resumo);
+      const nova = corpo.replace(/^resumo: .*$/m, () => 'resumo: "' + resumo + '"');
+      if (nova !== cur) fs.writeFileSync(nota, nova);
     }
     if (titulo) {
       let alvo = path.join(p.dir, p.dia + ' ' + titulo + '.md');

@@ -77,18 +77,6 @@ exit 0
   d = rodar(["doctor"]);
   afirmar(/MCP "brain" registrado: node/.test(d.saida), "doctor reconhece o MCP registrado");
 
-  console.log("doctor: skill duplicada (instalação legada + plugin)");
-  mkdirSync(join(cfgHome, "skills", "gm-card"), { recursive: true });
-  writeFileSync(join(cfgHome, "skills", "gm-card", "SKILL.md"), "---\nname: gm-card\n---\n");
-  writeFileSync(join(cfgHome, "settings.json"), JSON.stringify({ enabledPlugins: { "gm@brain-for-work": true } }));
-  d = rodar(["doctor"]);
-  afirmar(d.status === 0 && /plugin "gm" está habilitado e há skills dele na instalação legada/.test(d.saida) && /gm-card/.test(d.saida), "avisa a duplicata (aviso, não erro)");
-  // Só as skills do plugin habilitado contam: `diario` legada com só o `gm` habilitado não é duplicata do `gm`.
-  rmSync(join(cfgHome, "skills", "gm-card"), { recursive: true, force: true });
-  mkdirSync(join(cfgHome, "skills", "diario"), { recursive: true });
-  writeFileSync(join(cfgHome, "skills", "diario", "SKILL.md"), "---\nname: diario\n---\n");
-  d = rodar(["doctor"]);
-  afirmar(d.status === 0 && !/plugin "gm" está habilitado/.test(d.saida), "skill legada de OUTRO plugin não gera aviso falso");
   console.log("doctor: hook legado ligado junto com o plugin");
   writeFileSync(join(cfgHome, "settings.json"), JSON.stringify({
     enabledPlugins: { "brain@brain-for-work": true },

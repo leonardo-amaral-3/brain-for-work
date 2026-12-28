@@ -2,7 +2,7 @@
 // `brain`: o ponto de entrada único do pacote brain-for-work.
 //   brain mcp                 sobe o servidor MCP (stdio), o mesmo de `node dist/index.js`
 //   brain index [--full ...]  indexa, com as flags de `npm run index` (--full, --github, --git, --embed, --grafo, --force)
-//   brain doctor              confere Node, config, índice, MCP registrado e skills/hooks duplicados
+//   brain doctor              confere Node, config, índice, MCP registrado e hooks duplicados
 //   brain install-mcp         registra o MCP no Claude Code: `claude mcp add --scope user brain -- node <dist/index.js>`
 // `mcp` e `index` só entregam o processo ao módulo de sempre (index.js e cli.js): nada muda para quem usa
 // `npm run index`. `doctor` e `install-mcp` não abrem o índice.
@@ -66,11 +66,10 @@ function installMcp(): number {
   return 0;
 }
 
-// O que a instalação legada (install.sh) põe em ~/.claude e que cada plugin também traz: skills por nome
-// de pasta, hooks pelo arquivo que o comando do settings.json chama (a mesma lista dos hooks.json dos plugins).
-const LEGADO: Record<"brain" | "gm", { skills: string[]; hooks: string[] }> = {
-  brain: { skills: ["diario", "mapear", "defuddle"], hooks: ["brain-briefing.js", "brain-contexto.js", "obsidian-diario.js"] },
-  gm: { skills: ["esteira", "gm-triage", "gm-card", "gm-release"], hooks: ["falas.js", "portao-pr.js"] },
+// O que a instalação legada (install.sh) põe em ~/.claude e que o plugin também traz: os
+// hooks, pelo arquivo que o comando do settings.json chama (a mesma lista do hooks.json do plugin).
+const LEGADO: Record<"brain", { hooks: string[] }> = {
+  brain: { hooks: ["brain-briefing.js", "brain-contexto.js", "obsidian-diario.js"] },
 };
 
 async function doctor(): Promise<number> {
@@ -98,9 +97,9 @@ async function doctor(): Promise<number> {
       const cfg = loadConfig();
       const existentes = cfg.roots.filter((r) => existsSync(r.path)).length;
       ok(`config ${configPath}: ${cfg.roots.length} roots (${existentes} existem no disco), produto "${cfg.produto}"`);
-      // A config efetiva (o `config-efetiva.cjs mostrar` da decisão 9): de onde vêm o preset e o pack.
+      // A config efetiva (o mesmo que `brain-resolvedor.cjs mostrar`): de onde vem o pack.
       const ef: any = cfg.efetiva;
-      ok(`preset ${ef?.preset ? `${ef.preset.id} ${ef.preset.version}` : "nenhum"} · pack ${ef?.pack ? `${ef.pack.id} ${ef.pack.version} (${ef.pack.caminho})` : "nenhum"}`);
+      ok(`pack ${ef?.pack ? `${ef.pack.id} ${ef.pack.version} (${ef.pack.caminho})` : "nenhum"}`);
       if (existentes === 0) aviso("nenhuma root da config existe no disco: o índice ficaria vazio");
     } catch (e) {
       erro(`config ilegível: ${(e as Error).message}`);
@@ -116,8 +115,8 @@ async function doctor(): Promise<number> {
   else if (mcp.args?.[0] !== entrada) aviso(`MCP "brain" registrado em ${mcp.args?.[0] ?? "?"}, não neste pacote (${entrada})`);
   else ok(`MCP "brain" registrado: node ${entrada}`);
 
-  // R5.4: skill (ou hook) instalado pelo install.sh (legado, em ~/.claude) e o mesmo plugin habilitado = tudo em
-  // dobro: a skill aparece duas vezes, o hook roda duas vezes (contexto injetado em dobro, diário gravado em dobro).
+  // Hook instalado pelo install.sh (legado, em ~/.claude) e o plugin habilitado = tudo em dobro: contexto
+  // injetado duas vezes, diário gravado duas vezes.
   const settings = lerJson(join(claudeHome(), "settings.json")) ?? {};
   const habilitados = Object.entries(settings.enabledPlugins ?? {})
     .filter(([, v]) => v)
@@ -125,20 +124,10 @@ async function doctor(): Promise<number> {
   const comandos: string[] = Object.values(settings.hooks ?? {}).flatMap((grupos: any) =>
     (Array.isArray(grupos) ? grupos : []).flatMap((g: any) => (Array.isArray(g?.hooks) ? g.hooks : []).map((h: any) => String(h?.command ?? ""))),
   );
-  let legadoTotal = 0;
-  for (const plugin of ["brain", "gm"] as const) {
-    const skills = LEGADO[plugin].skills.filter((n) => existsSync(join(claudeHome(), "skills", n, "SKILL.md")));
-    const hooks = LEGADO[plugin].hooks.filter((h) => comandos.some((c) => c.includes(h) && !c.includes("CLAUDE_PLUGIN_ROOT")));
-    legadoTotal += skills.length;
-    if (!habilitados.includes(plugin)) continue;
-    if (skills.length > 0) {
-      aviso(`o plugin "${plugin}" está habilitado e há skills dele na instalação legada em ${join(claudeHome(), "skills")} (${skills.join(", ")}): ficam duplicadas. Fique com um dos dois.`);
-    }
-    if (hooks.length > 0) {
-      aviso(`o plugin "${plugin}" está habilitado e o settings.json ainda liga os hooks legados dele (${hooks.join(", ")}): rodam duas vezes. Fique com um dos dois.`);
-    }
+  const hooks = LEGADO.brain.hooks.filter((h) => comandos.some((c) => c.includes(h) && !c.includes("CLAUDE_PLUGIN_ROOT")));
+  if (habilitados.includes("brain") && hooks.length > 0) {
+    aviso(`o plugin "brain" está habilitado e o settings.json ainda liga os hooks legados dele (${hooks.join(", ")}): rodam duas vezes. Fique com um dos dois.`);
   }
-  if (legadoTotal > 0 && habilitados.length === 0) ok(`instalação legada em ~/.claude/skills (${legadoTotal} skills)`);
 
   console.log(erros === 0 ? `\nbrain doctor: sem erro (${avisos} aviso(s))` : `\nbrain doctor: ${erros} erro(s), ${avisos} aviso(s)`);
   return erros === 0 ? 0 : 1;

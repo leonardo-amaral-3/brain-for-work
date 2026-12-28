@@ -9,7 +9,7 @@
 // `dist/` do brain-mcp é compilado numa pasta temporária (`tsc --outDir`), sem tocar em `brain-mcp/dist/`.
 // Uso: node scripts/brain-contexto-teste.mjs    Sai 0 se tudo passa, 1 se algum caso falha, 2 se o ambiente não deixa medir.
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -76,15 +76,15 @@ writeFileSync(wsArq, JSON.stringify({ db: dbArq, workspaces: [{ nome: "teste", p
 // O hook da base: os mesmos arquivos de hooks/, com o brain-contexto.js do origin/dev.
 const hooksBase = join(tmp, "hooks-base");
 cpSync(join(raiz, "plugins", "brain", "hooks"), hooksBase, { recursive: true });
-const base = spawnSync("git", ["show", "origin/dev:hooks/brain-contexto.js"], { cwd: raiz, encoding: "utf8" });
+const base = spawnSync("git", ["show", "origin/dev:plugins/brain/hooks/brain-contexto.js"], { cwd: raiz, encoding: "utf8" });
 const temBase = base.status === 0 && base.stdout.length > 0;
 if (temBase) writeFileSync(join(hooksBase, "brain-contexto.js"), base.stdout);
 else console.log("  (origin/dev não está neste clone: a comparação com a base é pulada)");
 
-const rodar = (hooksDir, payload, { cwd = join(ws, "claude-brain"), semIndice = false } = {}) => {
+const rodar = (hooksDir, payload, { cwd = join(ws, "claude-brain"), semIndice = false, hook = "brain-contexto.js", extra = {} } = {}) => {
   const entrada = typeof payload === "string" ? payload : JSON.stringify({ session_id: "s", prompt_id: "p", cwd, hook_event_name: "UserPromptSubmit", ...payload });
   const env = { PATH: process.env.PATH, HOME: tmp, CLAUDE_CONFIG_DIR: cfg, BRAIN_WORKSPACES: semIndice ? join(tmp, "nao-existe.json") : wsArq };
-  const r = spawnSync(process.execPath, [join(hooksDir, "brain-contexto.js")], { input: entrada, encoding: "utf8", env, cwd: tmp, timeout: 30000 });
+  const r = spawnSync(process.execPath, [join(hooksDir, hook)], { input: entrada, encoding: "utf8", env: { ...env, ...extra }, cwd: tmp, timeout: 30000 });
   let json = null;
   try {
     json = r.stdout ? JSON.parse(r.stdout) : null;
@@ -113,6 +113,29 @@ console.log("marcador [esteira passo=…]: resolve o card nomeado e injeta a viz
   afirmar(!/Card 121 de outro repo|Card 121 do brain/.test(outroNoCwd.texto || ""), "marcador de repo fora do índice: o #121 do repo do cwd (ou de outro) não entra");
   const slashAmbiguo = novo({ prompt: "/gm-implement #121 mais um texto qualquer" }, { cwd: ws });
   afirmar(slashAmbiguo.texto === null, "contraste: o slash `#121` na raiz do workspace é ambíguo (2 repos) e não injeta");
+}
+
+console.log("[brain=off] na primeira mensagem: nenhum contexto na sessão inteira");
+{
+  const texto = ROTEIRO + "\nsem marcador, é texto comum\n";
+  afirmar(novo({ prompt: `[brain=off]\n\n${texto}` }).stdout === "", "sozinho: não injeta");
+  afirmar(novo({ prompt: `[papel=x] [brain=off]\n\n${texto}` }).stdout === "", "ao lado de outro marcador: não injeta");
+  afirmar(novo({ prompt: `Background (from the session): abc\n\nTask:\n[papel=x] [brain=off]\n${texto}` }).stdout === "", "na tarefa de uma sessão filha: não injeta");
+  afirmar(novo({ prompt: `o que faz o [brain=off]? ${texto}` }).texto !== null, "no meio de uma frase não é marcador: injeta");
+  const tr = join(tmp, "t.jsonl");
+  const linha = (t) => JSON.stringify({ type: "user", message: { content: t } }) + "\n";
+  writeFileSync(tr, linha("[brain=off] comece") + linha(texto));
+  afirmar(novo({ prompt: texto, transcript_path: tr }).stdout === "", "vale para as mensagens seguintes, pelo transcript");
+  writeFileSync(tr, linha("[brain=off] " + "x".repeat(3 << 20)) + linha(texto));
+  afirmar(novo({ prompt: texto, transcript_path: tr }).stdout === "", "vale mesmo com a primeira mensagem de 3 MB");
+  writeFileSync(tr, linha("<command-name>/model</command-name>\n<command-args>opus</command-args>") + linha("<local-command-stdout>ok</local-command-stdout>") + linha("[brain=off] comece") + linha(texto));
+  afirmar(novo({ prompt: texto, transcript_path: tr }).stdout === "", "um comando do app antes não conta como primeira mensagem");
+  writeFileSync(tr, linha("<command-name>/revisar</command-name>\n<command-args>a tela de pedidos</command-args>") + JSON.stringify({ type: "assistant", message: { content: "ok" } }) + "\n" + linha("[brain=off] depois"));
+  afirmar(novo({ prompt: texto, transcript_path: tr }).texto !== null, "sessão aberta por um comando respondido: a marca depois dele não vale");
+  writeFileSync(tr, linha("<command-name>/revisar</command-name>") + JSON.stringify({ type: "assistant", message: { content: "ok" } }) + "\n" + linha("[brain=off] depois"));
+  afirmar(novo({ prompt: texto, transcript_path: tr }).texto !== null, "depois da primeira resposta não se procura mais a marca");
+  writeFileSync(tr, linha("comece") + linha("[brain=off] depois"));
+  afirmar(novo({ prompt: texto, transcript_path: tr }).texto !== null, "só a primeira mensagem conta");
 }
 
 console.log("marcador: o roteiro do passo não vira busca aberta");
@@ -146,6 +169,57 @@ if (temBase) {
   }
   const injeta = antigo({ prompt: "/gm-implement #121" });
   afirmar(injeta.texto !== null, "controle: a base injeta no slash com card, a comparação não é de silêncio com silêncio");
+}
+
+console.log("\ndecisão gravada por agente");
+{
+  // Depois da comparação com a base, que ainda a injeta.
+  const d = openDb(dbArq);
+  for (const [t, arq] of [...Array.from({ length: 80 }, (_, i) => [`[agente] Decisao plantada ${i} zebra listrada corre veloz`, `agente-${i}.md`]), ["Decisao humana", "humana.md"]]) {
+    const p = join(ws, "planning", arq);
+    const texto = `${t}: zebra listrada corre veloz`;
+    d.prepare("INSERT INTO docs (id, path, title, source, repo, feature, doc_type, status, data) VALUES (?,?,?,?,?,?,?,?,?)").run(++docId, p, t, "planning", "claude-brain", null, "decisao", null, "2026-12-01");
+    const c = d.prepare("INSERT INTO chunks (doc_id, breadcrumb, ord, text, token_est) VALUES (?,?,?,?,?)").run(docId, t, 0, texto, 10);
+    d.prepare("INSERT INTO chunks_fts (rowid, text, breadcrumb, title) VALUES (?,?,?,?)").run(c.lastInsertRowid, texto, t, t);
+    d.prepare("INSERT INTO entidades (id, tipo, chave, titulo, repo, status, data, doc_path) VALUES (?,?,?,?,?,?,?,?)").run(++entId, "decisao", `decisao:${arq}`, t, "claude-brain", null, "2026-12-01", p);
+    d.prepare("INSERT INTO arestas (de, para, rel, origem) VALUES (?,?,?,?)").run(idBrain, entId, "decisao", "teste");
+  }
+  d.close();
+  const viz = novo({ prompt: marcador(121) }).texto || "";
+  afirmar(/Decisao humana/.test(viz) && !/plantada/.test(viz), "o vizinho gravado por agente não entra; o de pessoa entra");
+  const lex = novo({ prompt: "a zebra listrada corre veloz?" }).texto || "";
+  afirmar(/Decisao humana/.test(lex) && !/plantada/.test(lex), "nem pela busca léxica, e 80 notas de agente não tiram a vaga da de pessoa");
+}
+
+console.log("BRAIN_INJETAR=0 desliga os dois hooks que injetam");
+{
+  const extra = { BRAIN_INJETAR: "0" };
+  const falso = { BRAIN_INJETAR: "false" };
+  // O briefing só fala quando há o que contar: uma sessão no diário.
+  const d = openDb(dbArq);
+  d.prepare("INSERT INTO docs (id, path, title, source, repo, feature, doc_type, status, data) VALUES (?,?,?,?,?,?,?,?,?)").run(++docId, join(ws, "claude", "diario", "sessao.md"), "Sessao de teste", "diario", null, null, "diario", null, "2026-12-01");
+  const hoje = new Date().toISOString().slice(0, 10);
+  for (const t of ["Decisao de pessoa", "[agente] Decisao plantada"]) d.prepare("INSERT INTO docs (id, path, title, source, repo, feature, doc_type, status, data) VALUES (?,?,?,?,?,?,?,?,?)").run(++docId, join(ws, "claude", "decisoes", `${docId}.md`), t, "decisao", null, null, "decisao", null, hoje);
+  d.close();
+  const briefing = { hook: "brain-briefing.js" };
+  afirmar(novo({ prompt: marcador(121) }).texto && novo({ prompt: marcador(121) }, { extra }).stdout === "", "o de contexto se cala");
+  afirmar(novo({ prompt: marcador(121) }, { extra: falso }).stdout === "" && novo({ source: "startup" }, { ...briefing, extra: falso }).stdout === "", "`false` cala os dois também");
+  const b = novo({ source: "startup" }, briefing).texto;
+  afirmar(/Decisao de pessoa/.test(b) && !/plantada/.test(b), "o briefing não leva decisão de agente");
+  afirmar(novo({ source: "startup" }, briefing).texto && novo({ source: "startup" }, { ...briefing, extra }).stdout === "", "o de briefing se cala");
+}
+
+console.log("diário: sessão no perfil de agente não grava nota");
+{
+  const tr = join(tmp, "diario.jsonl");
+  writeFileSync(tr, ["user", "assistant", "assistant"].map((type) => JSON.stringify({ type, message: { content: "uma sessao qualquer de teste" } })).join("\n"));
+  const dir = join(ws, "claude", "diario");
+  const notas = () => (existsSync(dir) ? readdirSync(dir).filter((x) => x.includes("sessao qualquer")).length : 0);
+  const o = { hook: "obsidian-diario.js" };
+  novo({ transcript_path: tr }, { ...o, extra: { DIARIO_ENRIQUECER: "0", BRAIN_SOMENTE_CONSULTA: "1" } });
+  afirmar(notas() === 0, "com BRAIN_SOMENTE_CONSULTA no ambiente da sessão: nenhuma nota");
+  novo({ transcript_path: tr }, { ...o, extra: { DIARIO_ENRIQUECER: "0" } });
+  afirmar(notas() === 1, "contraste: sem ela, a nota sai");
 }
 
 console.log("o hook nunca bloqueia");

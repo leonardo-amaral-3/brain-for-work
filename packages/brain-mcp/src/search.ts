@@ -25,7 +25,7 @@ const STOPWORDS = new Set(
 );
 
 // Vocabulário de sinônimos: o jeito que a pergunta é feita raramente é o jeito que o documento
-// foi escrito. Nasce vazio; o vocabulário vem da config efetiva (padrão, preset, pack e o
+// foi escrito. Nasce vazio; o vocabulário vem da config efetiva (padrão, pack e o
 // `sinonimos` do config), registrado no boot por `registrarSinonimos`. Estes termos entram SÓ na
 // passada OR — no AND eles destruiriam a precisão.
 const SINONIMOS: Record<string, string[]> = {};
@@ -128,7 +128,10 @@ export interface Resultado extends LinhaBruta {
   tambemEm: string[];
 }
 
-export interface Filtros extends FiltrosVec {}
+export interface Filtros extends FiltrosVec {
+  /** Tira a decisão gravada por agente (`[agente]` no título): na busca por palavra, antes do corte; na semântica, só depois dele. */
+  semAgente?: boolean;
+}
 
 export interface Diagnostico {
   lexicais: number;
@@ -167,6 +170,7 @@ export class Buscador {
     if (f.repo) (conds.push("d.repo = ?"), params.push(f.repo));
     if (f.feature) (conds.push("d.feature = ?"), params.push(f.feature));
     if (f.doc_type) (conds.push("d.doc_type = ?"), params.push(f.doc_type));
+    if (f.semAgente) conds.push("d.title NOT LIKE '[agente]%'");
     if (!f.incluirArquivadas && !f.feature) conds.push("(d.status IS NULL OR d.status <> 'arquivado')");
     return { where: conds.length ? "AND " + conds.join(" AND ") : "", params };
   }
@@ -276,7 +280,7 @@ export class Buscador {
     const ordenados: Resultado[] = [...pontos.entries()]
       .map(([id, rrf]) => {
         const row = conhecidos.get(id);
-        if (!row) return null;
+        if (!row || (filtros.semAgente && row.title.startsWith("[agente]"))) return null;
         return { ...row, score: rrf * pesoAutoridade(row), tambemEm: [] as string[] };
       })
       .filter((r): r is Resultado => r !== null)

@@ -4,7 +4,7 @@ Um doc por repo (ou por módulo grande) descrevendo a estrutura para orientaçã
 
 Convenção de nome: `<repo>.md` (ex.: `loja-api.md`, `loja-web.md`) ou `<repo>-<modulo>.md` para módulos grandes (ex.: `loja-api-pedidos.md`).
 
-Estes docs são indexados pelo brain-mcp (source `mapa`). Para regenerar/atualizar um mapa depois de mudanças estruturais, rode a skill `/mapear <repo>` numa sessão do Claude Code.
+Estes docs são indexados pelo brain-mcp (source `mapa`). Para regenerar/atualizar um mapa depois de mudanças estruturais, peça a uma sessão do Claude Code (a skill `/mapear`, do projeto `gm`, faz isso).
 
 Template de seções:
 

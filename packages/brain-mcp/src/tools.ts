@@ -10,9 +10,7 @@ import type { GithubSyncer } from "./githubSync.js";
 import type { Buscador, Diagnostico, Filtros } from "./search.js";
 import { matchExpr, normalizar as normalize } from "./search.js";
 import type { Grafo, Entidade } from "./grafo.js";
-import { registrarDecisao, decisoesRelacionadas, type EntradaAlvo } from "./memoria.js";
-import * as criterios from "./criterio.js";
-import { execFileSync } from "node:child_process";
+import { registrarDecisao, decisoesRelacionadas } from "./memoria.js";
 import { julgarContradicoes, formatarAviso } from "./contradicao.js";
 import { obterJulgarPar } from "./juizJev.js";
 import type { Lease } from "./lease.js";
@@ -387,7 +385,7 @@ export function registerTools(
       },
     },
     async (args) => {
-      const kicked = syncer.kickIfStale();
+      const kicked = SOMENTE_CONSULTA ? false : syncer.kickIfStale();
       const dias = args.dias ?? 7;
       const cutoff = new Date(Date.now() - dias * 86_400_000).toISOString().slice(0, 10);
       const rows = db
@@ -448,7 +446,9 @@ export function registerTools(
     }
   );
 
-  registerTool(
+  // Em somente-consulta (o perfil dos agentes e o do `eval --base`) a tool nem aparece: não há o que forçar
+  // num servidor que foi subido para não escrever no índice.
+  if (!SOMENTE_CONSULTA) registerTool(
     "reindex",
     {
       title: "Reindexar o cérebro",
@@ -465,20 +465,6 @@ export function registerTools(
       },
     },
     async (args) => {
-      // Antes de tudo, inclusive do `forcar`: em modo somente-consulta não existe reindexação
-      // que se possa forçar. A escapatória do TD-5 é para DISPUTAR a liderança com outro
-      // processo; aqui a questão não é de quem é o índice, é que este servidor foi subido para
-      // não escrever nele. Um `forcar: true` que passasse daqui varreria o snapshot que o
-      // `--base` do eval congelou e faria a comparação medir outra coisa.
-      if (SOMENTE_CONSULTA) {
-        return text(
-          "Não reindexei: este servidor está em modo somente-consulta (BRAIN_SOMENTE_CONSULTA=1) — ele " +
-            "responde consulta e não escreve no índice, nem com forcar: true. É o modo que o " +
-            "`npm run eval --base` usa para comparar dois servidores contra um snapshot congelado " +
-            "do índice, e indexar aqui invalidaria a \"queda\" que ele fosse medir depois.\n" +
-            "Para reindexar de verdade, use um servidor sem a variável (o do dia a dia) ou a CLI."
-        );
-      }
       // Reindexar é escrita pesada, logo exige a liderança (TD-5). `tentarAdquirir` devolve true
       // também para quem JÁ era o dono, então o caso comum — processo único, que é o líder —
       // passa direto por aqui e de quebra renova o lease.
@@ -536,7 +522,7 @@ export function registerTools(
       if (alvos.length === 0) {
         return text(
           `Nada no grafo para "${args.alvo}". Tente o número do card, o slug da feature ou o nome exato do arquivo. ` +
-            `Se o grafo estiver vazio, rode reindex.`
+            (SOMENTE_CONSULTA ? "" : "Se o grafo estiver vazio, rode reindex.")
         );
       }
       const limite = args.limite ?? 20;
@@ -570,11 +556,11 @@ export function registerTools(
       title: "Registrar uma decisão no cérebro",
       description:
         "Grava uma decisão, descoberta ou restrição no cofre (<workspace>/claude/decisoes/) e no grafo, NA HORA. " +
-        "Use assim que algo for decidido durante a sessão — não espere o /diario do fim: se a sessão morrer antes, " +
+        "Use assim que algo for decidido durante a sessão — não espere o fim da sessão: se a sessão morrer antes, " +
         "o conhecimento se perde. Registre o que foi decidido, POR QUÊ, e o que foi descartado (o descartado é a " +
         "parte que mais se perde e a que mais evita retrabalho depois). " +
-        "A tool devolve decisões anteriores do mesmo escopo que falam do mesmo assunto — leia antes de confirmar: " +
-        "se alguma contradiz esta, passe o id dela em 'supersede'.",
+        "A tool devolve decisões anteriores do mesmo escopo que falam do mesmo assunto — leia antes de confirmar" +
+        (SOMENTE_CONSULTA ? "; se alguma contradiz esta, avise quem conduz a sessão." : ": se alguma contradiz esta, passe o id dela em 'supersede'."),
       inputSchema: {
         fato: z.string().min(10).describe("O que foi decidido/descoberto, em uma ou duas frases"),
         tipo: z
@@ -584,14 +570,18 @@ export function registerTools(
         escopo: z
           .string()
           .optional()
-          .describe("a que se refere: owner/repo#n (card ou PR — é o único que publica no GitHub), repo#n, slug da feature ou arquivo (liga no grafo)"),
+          .describe("a que se refere: owner/repo#n (card ou PR" + (SOMENTE_CONSULTA ? "" : " — é o único que publica no GitHub") + "), repo#n, slug da feature ou arquivo (liga no grafo)"),
         porque: z.string().optional().describe("a razão — é isto que evita refazer a discussão depois"),
         alternativas: z.string().optional().describe("o que foi considerado e descartado, e por quê"),
         refs: z.array(z.string()).optional().describe("links, paths, PRs relacionados"),
-        supersede: z.number().int().optional().describe("id de uma decisão anterior que esta substitui"),
+        // O agente (somente-consulta) pode ter lido texto de terceiro: ele acrescenta decisão, mas não aposenta a de
+        // outra pessoa. Sem o campo no esquema, o SDK descarta o que vier nele.
+        ...(SOMENTE_CONSULTA ? {} : { supersede: z.number().int().optional().describe("id de uma decisão anterior que esta substitui") }),
       },
     },
-    async (args) => {
+    async (args: { fato: string; tipo?: "decisao" | "descoberta" | "restricao" | "pendencia"; escopo?: string; porque?: string; alternativas?: string; refs?: string[]; supersede?: number }) => {
+      // Uma linha só: quebra de linha no escopo escaparia do cabeçalho da nota.
+      args.escopo = args.escopo?.replace(/\s+/g, " ").trim() || undefined;
       const relacionadas = await decisoesRelacionadas(db, args.fato, args.escopo);
       const r = await registrarDecisao(db, grafo, {
         fato: args.fato,
@@ -602,8 +592,11 @@ export function registerTools(
         refs: args.refs,
         supersede: args.supersede,
       });
-      indexer.scan();
-      vigia.agendar("decisao");
+      // Em somente-consulta a decisão fica no cofre e no banco; a varredura é do servidor que lidera o índice.
+      if (!SOMENTE_CONSULTA) {
+        indexer.scan();
+        vigia.agendar("decisao");
+      }
       // O julgamento roda DEPOIS da gravação: a decisão nunca espera o Jev, e nada daqui pode virar
       // erro da tool — a linha já está no banco, e um erro faria quem chamou gravar de novo.
       // A vizinha que esta chamada já substitui sai dos pares (não da lista do aviso): marcá-la
@@ -616,7 +609,7 @@ export function registerTools(
       } catch (err) {
         console.error("[brain] contradicao: aviso sem marca:", (err as Error).message);
       }
-      const aviso = formatarAviso(relacionadas, marcas);
+      const aviso = formatarAviso(relacionadas, marcas, !SOMENTE_CONSULTA);
       // R3.4: diz onde foi (ou por que nao foi) o comentario no card. Escopo que nao e card tem
       // motivo vazio e nao ganha linha.
       const pub = r.publicacao.onde
@@ -625,94 +618,6 @@ export function registerTools(
           ? `\nNão publicada: ${r.publicacao.motivo}`
           : "";
       return text(`Registrado como #${r.id} em ${r.path}` + (args.supersede ? ` (substitui #${args.supersede})` : "") + pub + aviso);
-    }
-  );
-
-  registerTool(
-    "criterio",
-    {
-      title: "Critérios de aceite de um card",
-      description:
-        "Guarda os critérios de aceite de um card e o veredito de cada um, no grafo: cada critério vira uma entidade ligada ao card (vizinhanca a mostra). " +
-        "Ações: 'registrar' (lista de critérios do card; texto novo para um k existente invalida a evidência), 'listar' (estado e histórico), " +
-        "'transicionar' (aberto → verificado | reprovado | inconclusivo | pulado) e 'novo_head' (um push novo na PR devolve os verificados a aberto, porque a evidência ficou velha). " +
-        "A tool RECUSA, com o motivo, a transição sem o que o estado exige: 'verificado' pede evidência (arquivos, um sha256 por arquivo, head e executor) e o head do card; " +
-        "'pulado' pede fala_id, o id da fala humana que mandou não testar; reabrir pede motivo. O histórico só cresce. " +
-        "O comentário público no card só sai se escrita.comentarioNoCard da config incluir o repo, e leva estado e hashes, nunca print nem log.",
-      inputSchema: {
-        acao: z.enum(["registrar", "listar", "transicionar", "novo_head"]),
-        alvo: z.string().describe("o card: owner/repo#n ou repo#n; o comentário só sai se o repo estiver em escrita.comentarioNoCard (repo#n, só se um único repo do opt-in tiver esse nome)"),
-        criterios: z
-          .array(z.object({ texto: z.string(), k: z.number().int().min(1).optional() }))
-          .optional()
-          .describe("registrar: os critérios; sem k, entram como novos, na ordem"),
-        k: z.number().int().min(1).optional().describe("transicionar: o critério"),
-        estado: z.enum(criterios.ESTADOS).optional().describe("transicionar: o estado de destino"),
-        evidencia: z
-          .object({ arquivos: z.array(z.string()), sha256: z.array(z.string()), head: z.string(), executor: z.string() })
-          .optional()
-          .describe("transicionar: obrigatória em verificado"),
-        fala_id: z.string().optional().describe("transicionar: obrigatório em pulado"),
-        motivo: z.string().optional().describe("transicionar: obrigatório ao reabrir; útil em reprovado e inconclusivo"),
-        head: z.string().optional().describe("novo_head: o sha da ponta da PR"),
-        publicar: z.boolean().optional().describe("comentar no card depois de gravar algo novo (padrão: sim, se o opt-in deixar; sem mudança, não comenta)"),
-      },
-    },
-    async (args) => {
-      const m = /^(?:[\w.-]+\/)?([\w.-]+)#(\d+)$/.exec(args.alvo.trim());
-      if (!m) return { ...text("Recusado: o alvo tem de ser owner/repo#n ou repo#n (o card)."), isError: true };
-      const alvo = { repo: m[1], card: Number(m[2]) };
-      const recusado = (motivo: string) => ({ ...text(`Recusado: ${motivo}`), isError: true });
-      const mostrar = (cs: criterios.Criterio[]) =>
-        cs.map((c) => `${c.k}. [${c.estado}] ${c.texto}` + (c.evidencia ? ` (head ${c.evidencia.head.slice(0, 7)})` : "") + (c.fala_id ? ` (fala ${c.fala_id})` : "")).join("\n");
-
-      if (args.acao === "listar") {
-        const cs = criterios.listar(db, alvo);
-        if (cs.length === 0) return text(`Nenhum critério registrado para ${alvo.repo}#${alvo.card}.`);
-        return text(
-          mostrar(cs) +
-            "\n\n" +
-            JSON.stringify(cs.map((c) => ({ k: c.k, estado: c.estado, texto_sha256: c.texto_sha256, evidencia: c.evidencia, fala_id: c.fala_id, historico: c.historico.length })))
-        );
-      }
-      // Só comenta quando a chamada gravou algo: `registrar` idempotente e `novo_head` repetido não
-      // geram comentário público.
-      const eventos = () => criterios.listar(db, alvo).reduce((n, c) => n + c.historico.length, 0);
-      const antes = eventos();
-      if (args.acao === "registrar") {
-        if (!args.criterios?.length) return recusado("registrar pede a lista `criterios`");
-        const r = criterios.registrar(db, alvo, args.criterios);
-        if (!r.ok) return recusado(r.motivo);
-      } else if (args.acao === "transicionar") {
-        if (args.k === undefined || !args.estado) return recusado("transicionar pede `k` e `estado`");
-        const r = criterios.transicionar(db, alvo, { k: args.k, estado: args.estado, evidencia: args.evidencia, fala_id: args.fala_id, motivo: args.motivo });
-        if (!r.ok) return recusado(r.motivo);
-      } else {
-        if (!args.head) return recusado("novo_head pede `head`");
-        const r = criterios.novoHead(db, alvo, args.head);
-        if (!r.ok) return recusado(r.motivo);
-      }
-      grafo.sincronizarCriterios();
-      const cs = criterios.listar(db, alvo);
-      const alterou = eventos() > antes;
-
-      // Comentário público: o mesmo opt-in e a mesma resolução de alvo do `lembrar`.
-      let pub = "";
-      if (alterou && args.publicar !== false) {
-        const cfg = loadConfig();
-        const repos = cfg.github?.repos ?? [];
-        const escrita = cfg.efetiva.escrita;
-        const legado = escrita === null || escrita === undefined;
-        const lista = !legado && Array.isArray((escrita as { comentarioNoCard?: unknown }).comentarioNoCard)
-          ? ((escrita as { comentarioNoCard: unknown[] }).comentarioNoCard.filter((r) => typeof r === "string") as string[])
-          : [];
-        const entrada: EntradaAlvo = { repos, permitidos: legado ? repos : lista, legado, temCard: () => false };
-        const p = criterios.publicarComentario(cs, args.alvo.trim(), entrada, (repoFull, numero, corpo) => {
-          execFileSync("gh", ["issue", "comment", numero, "--repo", repoFull, "--body", corpo], { encoding: "utf8", windowsHide: true, timeout: 30_000 });
-        });
-        pub = p.onde ? `\nPublicado em ${p.onde}` : `\nNão publicado: ${p.motivo}`;
-      }
-      return text(mostrar(cs) + pub);
     }
   );
 }

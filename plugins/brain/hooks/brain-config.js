@@ -5,8 +5,8 @@
 // significava lembrar de editar os dois — e esquecer um deles falha em silencio, que e o pior
 // modo de falhar que um hook tem.
 //
-// Este arquivo agora e uma FACHADA fina: a logica mora em config-efetiva.cjs, o resolvedor unico
-// que o servidor MCP, os hooks e os scripts das skills compartilham. Os nomes exportados
+// Este arquivo agora e uma FACHADA fina: a logica mora em brain-resolvedor.cjs, o resolvedor unico
+// que o servidor MCP e os hooks compartilham. Os nomes exportados
 // (carregar, doCwd, expandir, barras, ARQUIVO) sao os de sempre, para brain-briefing.js e
 // brain-contexto.js nao mudarem.
 //
@@ -14,17 +14,15 @@
 //   {
 //     "db": "${HOME}/trabalho/claude/brain-mcp/data/brain.db",
 //     "workspaces": [
-//       { "nome": "trabalho", "prefixo": "${HOME}/trabalho", "exceto": ["projeto-pessoal"],
-//         "pack": "${HOME}/trabalho/claude/packs/meu-dominio" },
+//       { "nome": "trabalho", "prefixo": "${HOME}/trabalho", "exceto": ["projeto-pessoal"] },
 //       { "nome": "pessoal", "prefixo": "${HOME}/pessoal", "repos": ["projeto-pessoal"] }
 //     ]
 //   }
 //
 // `repos` lista os repos do workspace; `exceto` = todos os outros. Serve para filtrar as fontes
 // (github, git) cujo caminho no indice nao diz a que workspace pertencem.
-// `pack` (opcional) aponta para a pasta ou o arquivo pack.json do dominio do workspace, e `preset`
-// (opcional; `null` desliga) escolhe o preset. SO as skills leem os dois, pelo config-efetiva.cjs:
-// nenhum hook le pack. Pack invalido nao pode calar o briefing, entao aqui eles passam sem ser lidos.
+// Outras chaves da entrada (`pack`, `preset`, `painel`...) sao de outras ferramentas que leem o mesmo
+// arquivo: nenhum hook as usa.
 // O prefixo casa com fronteira de pasta: `${HOME}/pessoal` pega `.../pessoal/x`, nao `.../pessoal-x`.
 const fs = require('fs');
 const os = require('os');
@@ -38,7 +36,7 @@ const ARQUIVO = process.env.BRAIN_WORKSPACES || path.join(CLAUDE_HOME, 'brain-wo
 // sync parcial), a fachada nao pode derrubar o hook: cai na implementacao de antes, abaixo.
 let resolvedor = null;
 try {
-  resolvedor = require('./config-efetiva.cjs');
+  resolvedor = require('./brain-resolvedor.cjs');
 } catch {
   resolvedor = null;
 }

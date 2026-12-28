@@ -1,6 +1,6 @@
 /**
  * As descrições de tools que citam exemplos do domínio de quem instalou. Os exemplos vêm da config
- * efetiva (padrão, preset, pack, config); a prosa e a pontuação são fixas, para que um pack com os
+ * efetiva (padrão, pack, config); a prosa e a pontuação são fixas, para que um pack com os
  * exemplos de antes devolva as mesmas strings de antes, byte a byte.
  */
 export interface Exemplos {

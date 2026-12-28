@@ -68,6 +68,51 @@ const candidatosDe = (arg) => {
 // linhas devolveria lixo com cara de relevante.
 const MARCADOR_ESTEIRA = /^\[esteira passo=([a-z][a-z0-9-]*) card=([^\s\]#]+)#(\d{1,6})(?: fase=\S+)?\]/;
 
+const DESLIGADO = /^\s*(?:\[[a-z][\w-]*=[^\]\n]*\]\s*)*\[brain=off\]/;
+// Sessao aberta por outra: o pedido vem depois de "Background (…):" e "Task:".
+const temDesligado = t => DESLIGADO.test(t) || (/^\s*Background \(/.test(t) && t.split('\n\nTask:\n').slice(1).some(p => DESLIGADO.test(p)));
+// So o comeco do transcript: o marcador vale na primeira mensagem humana.
+const transcriptDesligado = arq => {
+  let fd;
+  try {
+    fd = fs.openSync(String(arq || ''), 'r');
+    const pedaco = Buffer.alloc(1 << 18);
+    const dec = new (require('string_decoder').StringDecoder)('utf8');
+    let resto = '';
+    // Le aos pedacos ate a primeira mensagem humana; uma linha gigante (imagem colada) nao corta o marcador.
+    for (let lido = 0, n; lido < (64 << 20) && (n = fs.readSync(fd, pedaco, 0, pedaco.length, null)) > 0; lido += n) {
+      const linhas = (resto + dec.write(pedaco.subarray(0, n))).split('\n');
+      resto = linhas.pop();
+      for (const l of linhas) {
+        const t = textoHumano(l);
+        if (t) return temDesligado(t);
+        // Claude ja respondeu: quem abriu a sessao foi um comando, e nao ha marca a procurar adiante.
+        if (/"type":"assistant"/.test(l) && ehResposta(l)) return false;
+      }
+    }
+    return temDesligado(textoHumano(resto));
+  } catch {
+    /* sem transcript legivel: vale so o prompt */
+  } finally {
+    if (fd !== undefined) try { fs.closeSync(fd); } catch {}
+  }
+  return false;
+};
+const ehResposta = (linha) => {
+  try { return JSON.parse(linha).type === 'assistant'; } catch { return false; }
+};
+// O texto de uma linha do transcript que seja mensagem humana; '' se nao for.
+function textoHumano(linha) {
+  let r;
+  try { r = JSON.parse(linha); } catch { return ''; }
+  if (!r || r.type !== 'user' || r.isMeta || r.isCompactSummary) return '';
+  const c = r.message && r.message.content;
+  if (Array.isArray(c) && c.some(x => x && x.type === 'tool_result')) return '';
+  const t = typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => (x && x.text) || '').join('\n') : '';
+  // Blocos do app nao sao fala: um `/model` antes da primeira mensagem nao pode tomar o lugar dela.
+  return t.replace(/<(system-reminder|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g, '').trim();
+}
+
 // Os passos 1 a 4 da precedencia: o argumento do slash command vira CHAVE do grafo. A query util
 // de um slash command nao e o nome do comando, e o ARGUMENTO — buscar "/gm-spec #11" por texto
 // devolve lixo (os tokens viram `gm`, `spec`, `11`), mas `#11` e a chave `card:claude-brain#11`.
@@ -210,11 +255,15 @@ const primeiroTrecho = (db, docPath) => {
 // frente; para todo o resto ele vale 0 e o desempate continua sendo data DESC, chave ASC.
 const ORDEM_TIPO = ['doc', 'decisao', 'pr', 'card', 'arquivo', 'sessao'];
 
+// Decisao gravada por agente: ele pode ter lido texto de terceiro, entao ela nao entra sozinha em prompt nenhum. Segue
+// na busca, marcada. O prefixo e o que o `lembrar` do perfil somente-consulta grava (memoria.ts).
+const deAgente = (titulo) => String(titulo || '').trimStart().startsWith('[agente]');
+
 const vizinhosDe = (db, ent, limite) => {
   if (limite <= 0) return [];
   // O LEFT JOIN existe so pelo doc_type: `entidades` nao o tem, e `docs.path` e UNIQUE (indexado).
   const lado = (a, b) =>
-    'SELECT ' + CAMPOS_VIZ + ', d.doc_type FROM arestas a JOIN entidades e ON e.id = a.' + b +
+    'SELECT ' + CAMPOS_VIZ + ', d.doc_type, d.title AS doc_titulo FROM arestas a JOIN entidades e ON e.id = a.' + b +
     ' LEFT JOIN docs d ON d.path = e.doc_path' +
     ' WHERE a.' + a + ' = ? AND e.doc_path IS NOT NULL';
   // O UNION vai DENTRO de uma subconsulta porque o ORDER BY de um compound SELECT so aceita nome
@@ -227,7 +276,7 @@ const vizinhosDe = (db, ent, limite) => {
         " ORDER BY (doc_type IN ('spec','tech-spec','prd')) DESC, data DESC, chave ASC"
     )
     .all(ent.id, ent.id)
-    .filter((v) => v.id !== ent.id); // aresta reflexiva nao se injeta a si mesma duas vezes
+    .filter((v) => v.id !== ent.id && !deAgente(v.doc_titulo) && !deAgente(v.titulo)); // aresta reflexiva nao se injeta a si mesma duas vezes
 
   const grupos = ORDEM_TIPO.map((t) => brutos.filter((v) => v.tipo === t)).filter((g) => g.length);
   const saida = [];
@@ -491,6 +540,13 @@ const itensDoPasso5 = (primeiros, achados, jev) => {
 
     const prompt = String(h.prompt || '').trim();
 
+    // Desligamento explicito: uma sessao que comeca com `[brain=off]` (sozinho ou ao lado de outros marcadores
+    // `[x=y]`) nao recebe contexto em mensagem nenhuma. Quem abre a sessao decide; o hook nao sabe o porque.
+    if (/^(0|false)$/i.test(String(process.env.BRAIN_INJETAR || '').trim()) || temDesligado(prompt) || transcriptDesligado(h.transcript_path)) {
+      reg.desfecho = 'ignorado';
+      return fim();
+    }
+
     // Slash command entra ANTES do guard de tamanho, e a ordem e o conserto.
     // Antes ele era descartado inteiro — 45% dos prompts medidos — e o guard de tamanho, que vinha
     // na frente, ainda matava `/gm-card #5` (11 chars) sem ninguem ver: 6 prompts reais do recorte
@@ -649,12 +705,14 @@ const itensDoPasso5 = (primeiros, achados, jev) => {
     // vec=null: a metade semantica exige carregar o transformer, caro demais por prompt.
     // O Buscador degrada sozinho para lexico puro (~90ms).
     const tBusca = Date.now();
-    const { resultados } = await new Buscador(db, null).buscar(alvo, {}, LIMITE_BRUTO);
+    const { resultados } = await new Buscador(db, null).buscar(alvo, { semAgente: true }, LIMITE_BRUTO);
     reg.ms_busca = Date.now() - tBusca;
 
     const pref = barras(ws.prefixo);
     const lista = (ws.repos || ws.exceto || []).map((s) => String(s).toLowerCase());
     const daqui = (r) => {
+      // O filtro da busca ja as tira antes do corte; aqui e para um dist antigo, que o ignora.
+      if (deAgente(r.title) || deAgente(r.breadcrumb)) return false;
       if (POR_PATH.has(r.source)) return barras(r.path).startsWith(pref);
       const repo = String(r.repo || '').toLowerCase();
       if (!repo) return false;

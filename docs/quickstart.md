@@ -17,7 +17,7 @@ cd ~/brain-for-work
 ./install.sh            # Windows PowerShell: .\install.ps1
 ```
 
-The installer builds the MCP server, copies skills and hooks into `~/.claude`, wires the hooks in
+The installer builds the MCP server, copies the hooks into `~/.claude`, wires the hooks in
 `~/.claude/settings.json` (keeping a `.bak`), registers the MCP server `brain` and creates the two
 local config files. It is idempotent. `./install.sh --dry-run` shows what it would do.
 
@@ -62,3 +62,20 @@ three variables above and run `brain index` again. The one-paste version of step
 `node scripts/prova-instalacao.mjs` replays this quickstart in a temporary folder with a temporary
 `HOME`, a stand-in `claude` and no network, and exits `0` only if the example decision comes back at
 rank 1. It never touches your real `~/.claude`.
+
+## Upgrading from 0.4
+
+This version is memory only. Before you install it over a 0.4 setup:
+
+- **The `gm` plugin and its skills left this marketplace.** If you use them, keep the 0.4 tag or uninstall the plugin
+  (`/plugin uninstall gm`); there is no replacement here. The installer does not delete skills already in `~/.claude`.
+- **Two old hooks stay on, in three entries, until you remove them.** The installer only adds to `settings.json`. `falas.js`
+  (`UserPromptSubmit`) keeps writing the full text of every prompt to `~/.claude/esteira/falas.jsonl`, and `portao-pr.js`
+  (`PreToolUse`) can refuse `gh pr create` and `gh pr merge` once the `gm` skills are gone. If you no longer use `gm`, delete the three entries (`portao-pr.js` has two) from
+  `~/.claude/settings.json`, then `falas.js`, `portao-pr.js` and `config-efetiva.cjs` from `~/.claude/hooks`, and the
+  `falas.jsonl` file if you do not want to keep it. If you still use `gm`, leave them: that project owns them now.
+- **The `criterio` tool is gone.** Skills that still call it stop working, so update or remove them first. Recorded
+  criteria are not deleted: they stay in the `criterio_eventos` table of `data/brain.db`, which nothing here reads any
+  more. Export them before you delete or rebuild that file.
+- **No `escrita` in the config now means "never comment on GitHub".** It used to mean "comment on the indexed repos". To
+  keep the comments, list the repos in `escrita.comentarioNoCard` (see [configuration](configuration.md)).

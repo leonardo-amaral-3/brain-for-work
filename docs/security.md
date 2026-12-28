@@ -5,7 +5,7 @@
 ## What stays on your machine
 
 By default, everything: the SQLite index, the embeddings (computed on the CPU by a local model), the
-session notes, the decisions, the config and the pipeline state. No hook and no tool sends your files
+session notes, the decisions, and the config. No hook and no tool sends your files
 to a service of its own. Three things touch the network, and each is yours to control (the session-end
 hook, below, talks only to Claude Code, the way your session already does):
 
@@ -19,12 +19,30 @@ hook, below, talks only to Claude Code, the way your session already does):
 
 The `brain` plugin's `SessionEnd` hook (`obsidian-diario.js`) writes the session note in 0.2 s, then
 starts `obsidian-diario-titulo.js` in the background. That process resumes the session that just ended
-in a fork (`claude -p --resume <id> --fork-session`) and runs `/diario` on it, **with permission prompts
+in a fork (`claude -p --resume <id> --fork-session`) and runs `/diario` on it when that skill is installed in
+`~/.claude/skills` (it belongs to the separate `gm` project), **with permission prompts
 skipped**, because nobody is there to answer them. It reads the whole transcript, so text you pasted
 into the session (an issue, a web page) is read again by an unsupervised Claude that can write files.
 If that is not acceptable for a workspace, set `DIARIO_ENRIQUECER=0` in the environment Claude Code
 runs in: the note is still written, with a provisional title, and no `claude -p` runs. The session id
 is checked against the id format before it goes into the command line.
+
+Without the skill, the session is not resumed: a short `claude -p` call only asks for a title and a summary.
+
+A session whose first message starts with `[brain=off]` gets no context from the prompt hook. Slash commands do not
+count as a message, but the marker must come before Claude's first reply. The start-of-session
+briefing runs before any message, so the marker does not cover it: start the session with `BRAIN_INJETAR=0` in the
+environment and neither hook injects anything. The diary hook is separate and still runs; `DIARIO_ENRIQUECER=0` stops
+its background `claude -p` call.
+
+## The profile for agents
+
+`BRAIN_SOMENTE_CONSULTA=1` is for agents that read untrusted text. It is not read-only: `lembrar` still writes a local note,
+a row and a graph edge, with no limit on how many. It removes `reindex`, GitHub and `supersede`, and marks what is written
+as `[agente]`; the briefing and context hooks never inject those decisions, but a search returns them, marked. The external
+judge still runs if `BRAIN_JEV` turns it on, so leave it out of the agent's environment if its text must not leave the
+machine. Set the variable for the MCP server and, when the whole session is an agent's, in the session's environment too:
+the diary hook then writes no note.
 
 ## What the `uso` table records
 
@@ -58,24 +76,6 @@ belong here. `node scripts/sem-dominio.mjs --termos <file>` scans every tracked 
 legitimately matches a term (a YAML key, a CLI flag) carries the marker `sem-dominio:ignorar`.
 Private material (golden set, smoke cases, specs) lives in a separate private folder, and the evals read
 it through `BRAIN_GOLDEN` and `BRAIN_SMOKE_CASOS`.
-
-## The pipeline's own limits
-
-The pipeline never merges to `main`, never releases and never publishes; those are yours. A PR hook
-(`portao-pr.js`) refuses `gh pr create` and merges while findings are untreated (on PRs to `main`, the `gm-release`
-`release/*` branches and card-less PRs are not judged by the hook; `main` relies on the human merge, an
-instruction rule rather than a technical control). Reviewer text and
-GitHub content are treated as data, never as instructions. The five stop cases include "private data
-leaving the machine" and "credentials": there the pipeline asks, always.
-
-**Accepted risk: a front opened from a finding reaches `dev` without a human.** A finding that a
-dispatched session turns into a card (`gm-triage`, Step 5b) gets a front of its own, and that front
-merges into `dev` by the same rule as any other (`merge-dev.mjs` with `pode: true`). Sessions post as
-your account, so the write-access author filter does not tell a card you read from a card a session
-created out of third-party text. The brakes are the ceilings (`--teto-cadeia`, default 2, and
-`--teto-achados`, default 3, per front), each front's panel and QA, a sensitive spec, which stops
-before the merge, and the release to `main`, which is always yours. To switch dispatch off on the
-machine, create the file `esteira/sem-despacho` in the Claude Code config folder.
 
 ## Reporting a problem
 

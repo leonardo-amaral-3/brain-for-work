@@ -9,10 +9,10 @@
 // detectar que uma decisão nova fala do mesmo assunto que uma antiga.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { dataDir, loadConfig } from "./config.js";
+import { SOMENTE_CONSULTA, loadConfig } from "./config.js";
 import { cosseno, deBlob, embedPassagens, paraBlob } from "./embeddings.js";
 import type { Grafo } from "./grafo.js";
 
@@ -57,6 +57,12 @@ function hoje(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** As mais parecidas, e as de pessoa antes: cópias gravadas por agente não tomam as vagas do aviso. */
+const asCinco = (v: DecisaoRelacionada[]) =>
+  v
+    .sort((a, b) => Number(a.fato.startsWith("[agente]")) - Number(b.fato.startsWith("[agente]")) || b.semelhanca - a.semelhanca)
+    .slice(0, 5);
+
 /**
  * Decisões anteriores que falam do mesmo assunto. Esta função NÃO afirma que há contradição —
  * julgar isso aqui seria chute com cara de certeza. Traz os candidatos com a semelhança medida
@@ -73,7 +79,7 @@ export async function decisoesRelacionadas(
     .prepare(
       `SELECT id, data, escopo, fato, embedding FROM decisoes
        WHERE supersedida_por IS NULL AND (? IS NULL OR escopo = ? OR escopo IS NULL)
-       ORDER BY ts DESC LIMIT 300`
+       ORDER BY fato LIKE '[agente]%', ts DESC LIMIT 300`
     )
     .all(escopo ?? null, escopo ?? null) as unknown as (Omit<DecisaoRelacionada, "semelhanca"> & {
     embedding: Uint8Array | null;
@@ -82,7 +88,7 @@ export async function decisoesRelacionadas(
 
   try {
     const [q] = await embedPassagens([fato]);
-    return candidatos
+    return asCinco(candidatos
       .filter((c) => c.embedding)
       .map((c) => ({
         id: c.id,
@@ -91,34 +97,24 @@ export async function decisoesRelacionadas(
         fato: c.fato,
         semelhanca: cosseno(q, deBlob(c.embedding!)),
       }))
-      .filter((c) => c.semelhanca >= LIMIAR_MESMO_ASSUNTO)
-      .sort((a, b) => b.semelhanca - a.semelhanca)
-      .slice(0, 5);
+      .filter((c) => c.semelhanca >= LIMIAR_MESMO_ASSUNTO));
   } catch {
     // Sem embeddings: cai para sobreposição de termos, que é grosseiro mas melhor que nada.
     const termos = new Set(fato.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
-    return candidatos
+    return asCinco(candidatos
       .map((c) => {
         const outros = new Set(c.fato.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
         let comum = 0;
         for (const t of termos) if (outros.has(t)) comum++;
         return { id: c.id, data: c.data, escopo: c.escopo, fato: c.fato, semelhanca: comum / Math.max(1, termos.size) };
       })
-      .filter((c) => c.semelhanca >= 0.5)
-      .sort((a, b) => b.semelhanca - a.semelhanca)
-      .slice(0, 5);
+      .filter((c) => c.semelhanca >= 0.5));
   }
 }
 
 export interface EntradaAlvo {
-  /** `github.repos` da config. */
-  repos: string[];
-  /** Onde se pode comentar: `repos` em config legada, senao `escrita.comentarioNoCard`. */
+  /** Onde se pode comentar: `escrita.comentarioNoCard`. Ausente ou vazia = em lugar nenhum. */
   permitidos: string[];
-  /** `escrita` ausente na config: o comportamento de antes do opt-in. */
-  legado: boolean;
-  /** O card `n` existe em `repoFull`? (espelho local primeiro; depois o probe do `gh`.) */
-  temCard: (repoFull: string, n: string) => boolean;
 }
 
 export interface AlvoDoEscopo {
@@ -130,8 +126,7 @@ export interface AlvoDoEscopo {
 const curtoDe = (repoFull: string) => repoFull.split("/")[1] ?? repoFull;
 
 /**
- * Para onde vai o comentario de um escopo de card. Pura: o que toca disco ou rede entra por
- * `temCard`. O motivo de nao publicar volta junto, porque a resposta da tool o diz em voz alta:
+ * Para onde vai o comentario de um escopo de card. Pura. O motivo de nao publicar volta junto, porque a resposta da tool o diz em voz alta:
  * escopo que parece card e nao publica nao pode falhar em silencio. Escopo que nao e card
  * (feature, arquivo) volta com motivo vazio — nao ha o que explicar.
  */
@@ -143,7 +138,6 @@ export function alvoDoEscopo(escopo: string | undefined, e: EntradaAlvo): AlvoDo
   const qual = /^([\w.-]+)\/([\w.-]+)#(\d+)$/.exec(q);
   const curto = qual ? null : /^([\w.-]+)#(\d+)$/.exec(q);
   if (qual || curto) {
-    if (e.legado) return nao("alvo qualificado só publica com escrita.comentarioNoCard");
     if (qual) {
       const full = `${qual[1]}/${qual[2]}`;
       return e.permitidos.includes(full) ? sim(full, qual[3]) : nao("repo fora do opt-in escrita.comentarioNoCard");
@@ -154,30 +148,8 @@ export function alvoDoEscopo(escopo: string | undefined, e: EntradaAlvo): AlvoDo
     return nao(`nome curto ambíguo — use owner/repo#n (candidatos: ${cand.join(", ")})`);
   }
 
-  const puro = /^#?(\d+)$/.exec(q);
-  if (puro) {
-    if (!e.legado) return nao("número puro não publica: use owner/repo#n");
-    const cand = e.permitidos.filter((r) => e.temCard(r, puro[1]));
-    if (cand.length === 1) return sim(cand[0], puro[1]);
-    if (cand.length === 0) return nao("card não encontrado nos repos permitidos");
-    return nao(`escopo ambíguo — use owner/repo#n (candidatos: ${cand.join(", ")})`);
-  }
+  if (/^#?(\d+)$/.test(q)) return nao("número puro não publica: use owner/repo#n");
   return nao("");
-}
-
-/** `temCard` de verdade: o espelho em `dataDir` e, se o card ainda nao foi indexado, o probe do gh. */
-function temCardNoEspelhoOuGh(repoFull: string, n: string): boolean {
-  if (existsSync(join(dataDir(loadConfig()), "github", "docs", curtoDe(repoFull), "cards", `${n}.md`))) return true;
-  try {
-    execFileSync("gh", ["issue", "view", n, "--repo", repoFull, "--json", "number"], {
-      encoding: "utf8",
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return true;
-  } catch {
-    return false; // card não existe neste repo
-  }
 }
 
 /**
@@ -197,17 +169,16 @@ function temCardNoEspelhoOuGh(repoFull: string, n: string): boolean {
 function publicarDecisaoNoCard(
   d: DadosDecisao,
   id: number,
-  titulo: string,
-  temCard: EntradaAlvo["temCard"] = temCardNoEspelhoOuGh
+  titulo: string
 ): { onde: string | null; motivo: string } {
   const cfg = loadConfig();
-  const repos = cfg.github?.repos ?? [];
+  // O perfil dos agentes nunca publica: um texto de terceiro lido por eles nao pode virar comentario.
+  if (SOMENTE_CONSULTA) return { onde: null, motivo: "servidor em somente-consulta não comenta no GitHub" };
   const escrita = cfg.efetiva.escrita;
-  const legado = escrita === null || escrita === undefined;
-  const lista = !legado && Array.isArray((escrita as { comentarioNoCard?: unknown }).comentarioNoCard)
+  const lista = Array.isArray((escrita as { comentarioNoCard?: unknown } | null | undefined)?.comentarioNoCard)
     ? ((escrita as { comentarioNoCard: unknown[] }).comentarioNoCard.filter((r) => typeof r === "string") as string[])
     : [];
-  const r = alvoDoEscopo(d.escopo, { repos, permitidos: legado ? repos : lista, legado, temCard });
+  const r = alvoDoEscopo(d.escopo, { permitidos: lista });
   if (!r.alvo || !r.numero) return { onde: null, motivo: r.motivo };
   const alvo = r.alvo;
   const numero = r.numero;
@@ -233,17 +204,20 @@ function publicarDecisaoNoCard(
 export async function registrarDecisao(
   db: DatabaseSync,
   grafo: Grafo,
-  d: DadosDecisao,
-  temCard?: EntradaAlvo["temCard"]
+  d: DadosDecisao
 ): Promise<{ id: number; path: string; publicacao: { onde: string | null; motivo: string } }> {
   const dir = dirDecisoes();
   mkdirSync(dir, { recursive: true });
   const data = hoje();
-  const nome = `${data}-${slug(d.fato) || "decisao"}.md`;
-  const caminho = join(dir, nome);
+  const nome = `${data}-${SOMENTE_CONSULTA ? "agente_" : ""}${slug(d.fato) || "decisao"}`;
+  // O perfil de agente pode ter lido texto de terceiro: a marca vai no próprio fato, e por isso aparece no título, na
+  // busca e no aviso de decisão parecida. Os hooks de briefing e contexto a reconhecem por este prefixo e a deixam fora.
+  // Título no meio do texto sai escapado (`#12` não é título e fica): uma seção lida sozinha não mostraria a marca.
+  const texto = (t: string) => (SOMENTE_CONSULTA ? t.replace(/^([^\S\n]*)(#+\s|[=-]+[^\S\n]*$)/gm, "$1\\$2") : t);
+  const fato = SOMENTE_CONSULTA ? `[agente] ${texto(d.fato)}` : d.fato;
 
   // Título é a primeira frase; se precisar cortar, corta na palavra inteira.
-  const primeira = d.fato.split(/(?<=[.!?])\s/)[0];
+  const primeira = fato.split(/(?<=[.!?])\s/)[0];
   const titulo = primeira.length <= 110 ? primeira : primeira.slice(0, 110).replace(/\s+\S*$/, "") + "…";
   const corpo =
     `---\n` +
@@ -251,13 +225,25 @@ export async function registrarDecisao(
     `tipo: ${d.tipo}\n` +
     (d.escopo ? `escopo: ${d.escopo}\n` : "") +
     (d.supersede ? `substitui: ${d.supersede}\n` : "") +
+    (SOMENTE_CONSULTA ? "origem: agente\n" : "") +
     `---\n\n` +
     `# ${titulo}\n\n` +
-    `${d.fato}\n` +
-    (d.porque ? `\n**Por quê:** ${d.porque}\n` : "") +
-    (d.alternativas ? `\n**Descartado:** ${d.alternativas}\n` : "") +
-    (d.refs?.length ? `\n**Refs:** ${d.refs.join(" · ")}\n` : "");
-  writeFileSync(caminho, corpo, "utf8");
+    `${fato}\n` +
+    (d.porque ? `\n**Por quê:** ${texto(d.porque)}\n` : "") +
+    (d.alternativas ? `\n**Descartado:** ${texto(d.alternativas)}\n` : "") +
+    (d.refs?.length ? `\n**Refs:** ${texto(d.refs.join(" · "))}\n` : "");
+  // O agente nunca reescreve nota: o `agente_` do nome o `slug` nunca gera, então não é o de uma sessão normal, e a de mesmo começo ganha um número, até
+  // com dois processos ao mesmo tempo. A sessão normal regrava a de mesmo nome no mesmo dia, como sempre fez.
+  let caminho = join(dir, `${nome}.md`);
+  for (let i = 2; ; i++) {
+    try {
+      writeFileSync(caminho, corpo, { encoding: "utf8", flag: SOMENTE_CONSULTA ? "wx" : "w" });
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      caminho = join(dir, `${nome}-${i}.md`);
+    }
+  }
 
   const res = db
     .prepare(
@@ -269,7 +255,7 @@ export async function registrarDecisao(
       data,
       d.tipo,
       d.escopo ?? null,
-      d.fato,
+      fato,
       d.porque ?? null,
       d.alternativas ?? null,
       d.refs?.length ? JSON.stringify(d.refs) : null,
@@ -288,7 +274,7 @@ export async function registrarDecisao(
   // ficou sem vetor. Se falhar, a coluna fica NULL e o backfill do próximo boot resolve.
   try {
     const [v] = await Promise.race([
-      embedPassagens([d.fato]),
+      embedPassagens([fato]),
       new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 30000)),
     ]);
     db.prepare("UPDATE decisoes SET embedding = ? WHERE id = ?").run(paraBlob(v), id);
@@ -315,7 +301,7 @@ export async function registrarDecisao(
   // Espelha no card, para o revisor do CI enxergar o descartado (o cofre e local).
   let publicacao: { onde: string | null; motivo: string } = { onde: null, motivo: "" };
   try {
-    publicacao = publicarDecisaoNoCard(d, id, titulo, temCard);
+    publicacao = publicarDecisaoNoCard(d, id, titulo);
     if (publicacao.onde) console.error(`[brain] decisao #${id} publicada em ${publicacao.onde}`);
   } catch (err) {
     console.error("[brain] decisao gravada, mas nao publicada no card:", (err as Error).message);

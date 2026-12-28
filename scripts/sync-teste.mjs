@@ -63,14 +63,15 @@ console.log("manifesto.json");
   afirmar(pastasDeSkills.every((rel) => origensSkills.includes(rel)), `toda pasta de skills de plugin está em origens.skills (${pastasDeSkills.length})`);
   afirmar(manifesto.skills.every((n) => typeof manifesto.origens.skills[n] === "string" && existsSync(join(raiz, manifesto.origens.skills[n]))), "toda skill do manifesto tem origem que existe no repo");
   afirmar(JSON.stringify(Object.keys(manifesto.origens.skills).sort()) === JSON.stringify([...manifesto.skills].sort()), "origens.skills e skills têm os mesmos nomes");
-  afirmar(["esteira", "gm-triage", "gm-card", "gm-release"].every((n) => manifesto.skills.includes(n)), "a instalação legada segue com os nomes esteira, gm-triage, gm-card e gm-release");
+  afirmar(manifesto.skills.length === 0 && pastasDeSkills.length === 0, "o brain não traz skill nenhuma");
   const antigasSkills = manifesto.antigas.skills;
+  const deOutroRepo = ["_comum", "_esteira", "_papeis", "defuddle", "diario", "esteira", "gm-card", "gm-release", "gm-triage", "mapear"];
+  afirmar(deOutroRepo.every((n) => !antigasSkills.includes(n)), "as skills que foram para o repo da esteira não estão em `antigas`: o --remover-antigas nunca as apaga");
   afirmar(antigasSkills.every((n) => !manifesto.skills.includes(n)), "nenhuma skill de `antigas` está também em `skills`");
   afirmar(["gm-frente", "gm-hotfix", "gm-spec", "gm-implement", "gm-ship"].every((n) => antigasSkills.includes(n)), "`antigas` traz o gm-frente, o gm-hotfix e as skills que a F4b removeu");
   afirmar(manifesto.hooks.every((h) => existsSync(join(raiz, manifesto.origens.hooks[h], h))), "todo hook do manifesto existe na pasta de origens.hooks");
   const hooksDosPlugins = lista(join(raiz, "plugins")).flatMap((p) => existsSync(join(raiz, "plugins", p, "hooks")) ? lista(join(raiz, "plugins", p, "hooks")).filter((h) => /\.(js|cjs)$/.test(h)) : []);
   afirmar(hooksDosPlugins.every((h) => manifesto.hooks.includes(h)), "todo hook de plugins/*/hooks está no manifesto (a lista fixa do sync)");
-  afirmar(["falas.js", "portao-pr.js"].every((h) => manifesto.hooks.includes(h) && manifesto.origens.hooks[h] === "plugins/gm/hooks"), "falas.js e portao-pr.js entram na lista de hooks versionados, saindo de plugins/gm/hooks");
   afirmar(manifesto.registro.every((r) => manifesto.hooks.includes(r.arquivo)), "todo hook do `registro` está em `hooks`: o install nunca liga no settings.json um arquivo que não copia");
   // templates/settings.hooks.json diz o mesmo que o `registro` do manifesto.
   const tpl = lerJson(join(raiz, "templates", "settings.hooks.json")).hooks;
@@ -78,7 +79,6 @@ console.log("manifesto.json");
   for (const [evento, grupos] of Object.entries(tpl)) for (const g of grupos) for (const h of g.hooks) doTemplate.push([evento, g.matcher ?? "", /hooks\/(\S+)$/.exec(h.command)[1], h.if ?? "", h.timeout].join("|"));
   const doManifesto = manifesto.registro.map((r) => [r.evento, r.matcher ?? "", r.arquivo, r.if ?? "", r.timeout].join("|"));
   afirmar(JSON.stringify([...doTemplate].sort()) === JSON.stringify([...doManifesto].sort()), "templates/settings.hooks.json e o `registro` do manifesto ligam os mesmos hooks");
-  afirmar(manifesto.registro.some((r) => r.arquivo === "falas.js" && r.evento === "UserPromptSubmit") && manifesto.registro.filter((r) => r.arquivo === "portao-pr.js" && r.evento === "PreToolUse" && r.matcher === "Bash").length === 2, "falas.js em UserPromptSubmit e portao-pr.js em PreToolUse (Bash), com as duas entradas");
 }
 
 // ── a instalação antiga falsa
@@ -128,7 +128,7 @@ console.log("sync push sem a flag: copia, avisa e não remove");
   afirmar(/Saiu do manifesto e continua instalado/.test(r.saida) && /Nada foi removido\. Rode `\.\/sync\.sh push --remover-antigas`/.test(r.saida), "lista as antigas e diz que nada foi removido");
   afirmar(antigas.every((n) => existsSync(join(cfg, "skills", n))), "todas as antigas continuam instaladas");
   afirmar(manifesto.skills.every((n) => existsSync(join(cfg, "skills", n, n === "_comum" || n === "_esteira" || n === "_papeis" ? "" : "SKILL.md"))), "as skills do manifesto foram instaladas");
-  afirmar(manifesto.hooks.every((h) => existsSync(join(cfg, "hooks", h))), "os hooks do manifesto foram instalados (inclui falas.js e portao-pr.js)");
+  afirmar(manifesto.hooks.every((h) => existsSync(join(cfg, "hooks", h))), "os hooks do manifesto foram instalados ");
   afirmar(readFileSync(join(cfg, "hooks", "brain-contexto.js"), "utf8") === readFileSync(join(raiz, "plugins", "brain", "hooks", "brain-contexto.js"), "utf8"), "o hook velho foi trocado pelo do repo");
   afirmar(existsSync(join(cfg, "skills", "skill-de-terceiro", "SKILL.md")) && existsSync(join(cfg, "hooks", "hook-de-terceiro.js")) && existsSync(join(cfg, "hooks", "brain-contexto.js.bak")), "skill, hook de terceiro e .bak intactos");
   afirmar(!existsSync(join(ws, "CLAUDE.md")), "fora de uma pasta de workspace: o CLAUDE.md do workspace não é montado");
@@ -153,10 +153,30 @@ console.log("sync push --remover-antigas junto com uma cópia (o caminho do fim 
 {
   mkdirSync(join(cfg, "skills", "gm-ship"), { recursive: true });
   writeFileSync(join(cfg, "skills", "gm-ship", "SKILL.md"), "# velha de novo\n");
-  writeFileSync(join(cfg, "hooks", "falas.js"), "// editado a mao\n");
+  writeFileSync(join(cfg, "hooks", "brain-briefing.js"), "// editado a mao\n");
   const r = rodar("sync.sh", ["push", "--remover-antigas"]);
   afirmar(r.status === 0 && /arquivo\(s\) copiados/.test(r.saida) && !existsSync(join(cfg, "skills", "gm-ship")), "copia o que difere e remove a antiga no mesmo push");
-  afirmar(readFileSync(join(cfg, "hooks", "falas.js"), "utf8") === readFileSync(join(raiz, "plugins", "gm", "hooks", "falas.js"), "utf8"), "o hook editado a mão foi reposto");
+  afirmar(readFileSync(join(cfg, "hooks", "brain-briefing.js"), "utf8") === readFileSync(join(raiz, "plugins", "brain", "hooks", "brain-briefing.js"), "utf8"), "o hook editado a mão foi reposto");
+}
+
+console.log("arquivo do servidor que saiu do repo (`antigas.pacote`)");
+{
+  const servidor = join(tmp, "servidor");
+  const src = join(repo, "packages", "brain-mcp", "src");
+  for (const d of [join(servidor, "src"), src]) mkdirSync(d, { recursive: true });
+  for (const d of [join(servidor, "src"), src]) writeFileSync(join(d, "vivo.ts"), "1\n");
+  const velhos = manifesto.antigas.pacote.map((f) => join(servidor, f));
+  for (const f of velhos) writeFileSync(f, "velho\n");
+  const antes = env.BRAIN_DIR;
+  env.BRAIN_DIR = servidor;
+  let r = rodar("sync.sh", ["pull"]);
+  afirmar(r.status === 0 && manifesto.antigas.pacote.every((f) => !existsSync(join(repo, "packages", "brain-mcp", f))), "o pull não traz de volta o que saiu");
+  r = rodar("sync.sh", ["status"]);
+  afirmar(velhos.every((f) => r.saida.includes(f)) && !/criterio\.ts\n.*fora de sincronia/.test(r.saida), "o status lista o que saiu");
+  r = rodar("sync.sh", ["push", "--remover-antigas"]);
+  afirmar(r.status === 0 && velhos.every((f) => !existsSync(f)) && existsSync(join(servidor, "src", "vivo.ts")), "o push --remover-antigas tira só esses arquivos");
+  env.BRAIN_DIR = antes;
+  rmSync(src, { recursive: true });
 }
 
 console.log("manifesto com nome perigoso em `antigas` nunca vira caminho fora da instalação");
@@ -165,8 +185,12 @@ console.log("manifesto com nome perigoso em `antigas` nunca vira caminho fora da
   const fora = join(tmp, "nao-apague");
   mkdirSync(fora, { recursive: true });
   writeFileSync(join(fora, "arq.txt"), "x");
-  writeFileSync(join(repo, "manifesto.json"), JSON.stringify({ ...m, antigas: { skills: ["../../nao-apague", "..", "a/b"], hooks: [] } }));
+  writeFileSync(join(repo, "manifesto.json"), JSON.stringify({ ...m, antigas: { skills: ["../../nao-apague", "..", "a/b"], hooks: [], pacote: [`src/${"../".repeat(5)}nao-apague/arq.txt`, "package.json"] } }));
   const r = rodar("sync.sh", ["push", "--remover-antigas"]);
+  mkdirSync(join(env.BRAIN_DIR, "src"), { recursive: true });
+  afirmar(existsSync(join(env.BRAIN_DIR, `src/${"../".repeat(5)}nao-apague/arq.txt`)), "o caminho perigoso do teste aponta mesmo para o arquivo de fora");
+  rodar("sync.sh", ["push", "--remover-antigas"]);
+  afirmar(existsSync(join(env.BRAIN_DIR, "package.json")), "o package.json do servidor fica");
   afirmar(r.status === 0 && existsSync(join(fora, "arq.txt")) && existsSync(join(cfg, "skills")), "nada fora de skills/ é removido");
   afirmar((r.saida.match(/nome invalido em antigas\.skills/g) || []).length === 3, "os três nomes inválidos foram recusados com aviso");
   writeFileSync(join(repo, "manifesto.json"), JSON.stringify(m));
@@ -193,10 +217,7 @@ console.log("install.sh: registra os hooks novos uma vez só, mesmo rodando duas
   const s1 = lerJson(join(cfg, "settings.json"));
   const handlers = (evento) => (s1.hooks[evento] || []).flatMap((g) => (g.hooks || []).map((h) => ({ ...h, matcher: g.matcher })));
   const conta = (evento, arq) => handlers(evento).filter((h) => h.command.includes(arq)).length;
-  afirmar(conta("UserPromptSubmit", "falas.js") === 1, "falas.js ligado em UserPromptSubmit, uma vez");
-  const portao = handlers("PreToolUse").filter((h) => h.command.includes("portao-pr.js"));
-  afirmar(portao.length === 2 && portao.map((h) => h.if).sort().join("|") === "Bash(gh pr create *)|Bash(gh pr merge *)" && portao.every((h) => h.matcher === "Bash"), "portao-pr.js em PreToolUse, matcher Bash, com as entradas create e merge");
-  afirmar((s1.hooks.PreToolUse || []).filter((g) => g.matcher === "Bash").length === 1, "as entradas dividem o grupo Bash do hook de terceiro que já estava lá");
+  afirmar((s1.hooks.PreToolUse || []).filter((g) => g.matcher === "Bash").length === 1, "o grupo Bash do hook de terceiro ficou como estava");
   afirmar(handlers("PreToolUse").some((h) => h.command === "node /terceiro/bash.js") && handlers("UserPromptSubmit").some((h) => h.command === "node /terceiro/ola.js"), "os hooks de terceiro ficaram");
   afirmar(conta("UserPromptSubmit", "brain-contexto.js") === 1, "o brain-contexto.js que já estava ligado (de outra máquina) não foi duplicado");
   afirmar(conta("SessionStart", "brain-briefing.js") === 1 && conta("SessionEnd", "obsidian-diario.js") === 1, "os hooks de sempre foram ligados");
@@ -204,7 +225,7 @@ console.log("install.sh: registra os hooks novos uma vez só, mesmo rodando duas
   afirmar(existsSync(join(cfg, "settings.json.bak")), "houve backup do settings.json");
   const r2 = rodar("install.sh", ["--skip-build"]);
   afirmar(r2.status === 0 && JSON.stringify(lerJson(join(cfg, "settings.json"))) === JSON.stringify(s1), "2ª rodada: settings.json idêntico, nada duplicado");
-  afirmar(/falas\.js ja estava ligado/.test(r2.saida) && /portao-pr\.js \[Bash\(gh pr merge \*\)\] ja estava ligado/.test(r2.saida), "a 2ª rodada diz que já estava ligado");
+  afirmar(/brain-contexto\.js ja estava ligado/.test(r2.saida), "a 2ª rodada diz que já estava ligado");
   afirmar(existsSync(join(cfg, "brain-workspaces.json")) && existsSync(join(repo, "packages", "brain-mcp", "brain.config.json")), "criou a configuração pessoal na pasta temporária");
   afirmar(existsSync(logClaude) && /mcp add --scope user brain/.test(readFileSync(logClaude, "utf8")), "o registro do MCP foi no `claude` falso");
   afirmar(manifesto.skills.every((n) => existsSync(join(cfg, "skills", n))) && manifesto.hooks.every((h) => existsSync(join(cfg, "hooks", h))), "instalou só o que o manifesto lista, completo");
@@ -213,7 +234,7 @@ console.log("install.sh: registra os hooks novos uma vez só, mesmo rodando duas
   const r3 = rodar("install.sh", ["--skip-build"]);
   afirmar(/saiu do manifesto e continua em .*skills\/gm-spec/.test(r3.saida) && /sync\.sh push --remover-antigas/.test(r3.saida) && existsSync(join(cfg, "skills", "gm-spec")), "o install avisa da antiga que continua instalada e não a remove");
   const dry = rodar("install.sh", ["--dry-run", "--skip-build"]);
-  afirmar(dry.status === 0 && /portao-pr\.js/.test(dry.saida), "--dry-run descreve o registro novo");
+  afirmar(dry.status === 0 && /brain-contexto\.js/.test(dry.saida), "--dry-run descreve o registro");
 }
 
 console.log("sync: os `privados` do manifesto (golden set, casos do smoke) nunca voltam ao repo público");

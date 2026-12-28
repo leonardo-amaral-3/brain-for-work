@@ -5,7 +5,7 @@
 ## O que fica na sua máquina
 
 Por padrão, tudo: o índice SQLite, os embeddings (calculados na CPU por um modelo local), as notas de
-sessão, as decisões, a config e o estado da esteira. Nenhum hook e nenhuma tool envia seus arquivos a um
+sessão, as decisões, e a config. Nenhum hook e nenhuma tool envia seus arquivos a um
 serviço próprio. Três coisas tocam a rede, e cada uma é sua para controlar (o hook de fim de sessão, abaixo,
 fala só com o Claude Code, como a sua sessão já faz):
 
@@ -20,12 +20,30 @@ fala só com o Claude Code, como a sua sessão já faz):
 
 O hook `SessionEnd` do plugin `brain` (`obsidian-diario.js`) grava a nota da sessão em 0,2 s e depois sobe
 o `obsidian-diario-titulo.js` em segundo plano. Esse processo retoma num fork a sessão que acabou
-(`claude -p --resume <id> --fork-session`) e roda o `/diario` nela, **sem os pedidos de permissão**, porque
+(`claude -p --resume <id> --fork-session`) e roda o `/diario` nela quando essa skill está instalada em
+`~/.claude/skills` (ela é do projeto separado `gm`), **sem os pedidos de permissão**, porque
 não há ninguém para respondê-los. Ele lê o transcript inteiro, então o texto que você colou na sessão (uma
 issue, uma página) é lido de novo por um Claude sem supervisão que pode escrever arquivos. Se isso não serve
 para um workspace, defina `DIARIO_ENRIQUECER=0` no ambiente em que o Claude Code roda: a nota continua sendo
 gravada, com título provisório, e nenhum `claude -p` roda. O id da sessão é conferido contra o formato de id
 antes de entrar na linha de comando.
+
+Sem a skill, a sessão não é retomada: uma chamada curta de `claude -p` só pede título e resumo.
+
+Uma sessão cuja primeira mensagem começa com `[brain=off]` não recebe contexto do hook de prompt. Comando de
+barra não conta como mensagem, mas a marca tem de vir antes da primeira resposta do Claude. O briefing de
+início de sessão roda antes de qualquer mensagem, e o marcador não o alcança: abra a sessão com `BRAIN_INJETAR=0` no
+ambiente e nenhum dos dois hooks injeta nada. O hook do diário é à parte e continua rodando; `DIARIO_ENRIQUECER=0`
+para a chamada de `claude -p` dele.
+
+## O perfil para agentes
+
+`BRAIN_SOMENTE_CONSULTA=1` é para agente que lê texto de terceiro. Não é só leitura: o `lembrar` ainda grava nota local,
+linha no banco e aresta no grafo, sem limite de quantas. Ele tira o `reindex`, o GitHub e o `supersede`, e marca o que grava
+com `[agente]`; os hooks de briefing e contexto nunca injetam essas decisões, mas a busca as devolve, marcadas. O juiz
+externo ainda roda se `BRAIN_JEV` o ligar: deixe-o fora do ambiente do agente se o texto não puder sair da máquina. Ligue a
+variável no servidor MCP e, quando a sessão inteira for de um agente, também no ambiente da sessão: aí o hook do diário não
+grava nota.
 
 ## O que a tabela `uso` grava
 
@@ -59,24 +77,6 @@ issues, PRs e comentários) atrás dos termos da sua lista privada, sem nunca im
 linha que casa um termo de forma legítima (uma chave YAML, uma flag de CLI) leva o marcador
 `sem-dominio:ignorar`. O material privado (golden set, casos de smoke, specs) mora numa pasta privada
 separada, e os evals o leem por `BRAIN_GOLDEN` e `BRAIN_SMOKE_CASOS`.
-
-## Os limites da própria esteira
-
-A esteira nunca faz merge na `main`, nunca faz release e nunca publica; isso é seu. Um hook de PR
-(`portao-pr.js`) recusa `gh pr create` e merges enquanto há achado sem tratamento (na PR para a `main`, as branches
-`release/*` do `gm-release` e a PR sem card não são julgadas pelo hook; a `main` conta com o merge humano,
-regra de instrução e não controle técnico). Texto de revisor e
-conteúdo do GitHub são dado, nunca instrução. Os cinco casos de parada incluem "dado privado saindo da
-máquina" e "credencial": nesses a esteira pergunta, sempre.
-
-**Risco aceito: frente aberta por achado chega à `dev` sem humano.** Um achado que uma sessão
-despachada transforma em card (`gm-triage`, Step 5b) ganha frente própria, e essa frente faz merge na
-`dev` pela mesma regra das outras (`merge-dev.mjs` com `pode: true`). As sessões publicam com a sua
-conta, então o filtro de autor com escrita não separa um card que você leu de um card que uma sessão
-criou a partir de texto de terceiro. Os freios são os tetos (`--teto-cadeia`, padrão 2, e
-`--teto-achados`, padrão 3, por frente), o painel e o QA de cada frente, a spec sensível, que para
-antes do merge, e a release para a `main`, que é sempre sua. Para desligar o despacho na máquina, crie
-o arquivo `esteira/sem-despacho` na pasta de configuração do Claude Code.
 
 ## Reportar um problema
 

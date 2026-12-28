@@ -127,11 +127,11 @@ export async function julgarContradicoes(
 }
 
 /** O aviso do `lembrar`. Sem marca, é byte a byte o formato de antes desta feature. */
-export function formatarAviso(vizinhas: DecisaoRelacionada[], marcas: Map<number, number> | null): string {
+export function formatarAviso(vizinhas: DecisaoRelacionada[], marcas: Map<number, number> | null, podeSubstituir = true): string {
   if (vizinhas.length === 0) return "";
   return (
     "\n\nJá havia registro sobre o mesmo assunto — confira se alguma contradiz esta e, se sim, " +
-    "chame lembrar de novo com supersede:<id>:\n" +
+    (podeSubstituir ? "chame lembrar de novo com supersede:<id>:\n" : "avise quem conduz a sessão (não grave de novo):\n") +
     vizinhas
       .map((d) => {
         const p = marcas?.get(d.id);

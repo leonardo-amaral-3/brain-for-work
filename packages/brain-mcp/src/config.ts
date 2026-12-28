@@ -41,17 +41,15 @@ export interface BrainConfig {
   vars?: Record<string, string>;
   /** Nome do produto, citado na descricao das tools. Ajuda o modelo a saber de que indice se trata. */
   produto: string;
-  /** Sinonimos do SEU dominio, somados aos do padrao, do preset e do pack. Ex.: { "nfe": ["nota", "fiscal"] } */
+  /** Sinonimos do SEU dominio, somados aos do padrao e do pack. Ex.: { "nfe": ["nota", "fiscal"] } */
   sinonimos?: Record<string, string[]>;
   schemaVersion?: number;
   /** Pasta (ou arquivo) de um pack de dominio; veja docs/pack.md. */
   pack?: string;
-  /** Preset de politica; `null` desliga. Padrao: "gm-github". */
-  preset?: string | null;
   exemplos?: Partial<Exemplos>;
   escrita?: unknown;
   dados?: string;
-  /** A config efetiva (padrao -> preset -> pack -> config), montada por config-efetiva.cjs. */
+  /** A config efetiva (padrao -> pack -> config), montada por brain-resolvedor.cjs. */
   efetiva: ConfigEfetiva;
   roots: RootConfig[];
   codeExtensions: string[];
@@ -69,11 +67,11 @@ export const packageRoot = join(here, "..");
 const barras = (p: string) => p.split("\\").join("/");
 
 /**
- * Leitura do brain.config.json, expansao de ${VAR} e mescla de pack/preset moram em
- * config-efetiva.cjs: o MCP, os hooks e os scripts obtem a mesma config efetiva porque chamam o
+ * Leitura do brain.config.json, expansao de ${VAR} e mescla do pack moram em
+ * brain-resolvedor.cjs: o MCP e os hooks obtem a mesma config efetiva porque chamam o
  * mesmo modulo (o tsc com allowJs o emite ao lado deste arquivo em dist/).
  */
-const resolvedor = createRequire(import.meta.url)("./config-efetiva.cjs") as {
+const resolvedor = createRequire(import.meta.url)("./brain-resolvedor.cjs") as {
   ErroConfig: new (...a: never[]) => Error;
   resolverMcp(a: {
     arquivo: string;
@@ -164,9 +162,11 @@ export const dbPath = process.env.BRAIN_DB || join(packageRoot, "data", "brain.d
  * `BRAIN_LEASE_TTL_MS=0` NÃO serve para isto: faz o OPOSTO — todo lease nasce vencido e TODO
  * processo se elege líder (`lease.ts:24-29`, provado pelo caso `ttl-zero-desliga-o-lease`).
  *
- * Vale exatamente "1". O valor é escrito por script, nunca adivinhado, e o boot anuncia o modo
- * no stderr: um valor errado aparece como "boot (líder)" na primeira linha de log, e não como
- * silêncio. `aquecer()` continua rodando neste modo — o eval precisa da metade semântica; é só o
+ * É também o perfil dos agentes: sem `reindex`, sem GitHub, sem `supersede`. Nele o `lembrar` ainda grava a decisão, a
+ * ligação no grafo e o vetor dela.
+ *
+ * Qualquer valor liga, menos vazio, "0" e "false": quem errou o valor queria a restrição, e o erro tem de fechar, não
+ * abrir. O boot anuncia o modo no stderr. `aquecer()` continua rodando neste modo — o eval precisa da metade semântica; é só o
  * trabalho pesado que some.
  */
-export const SOMENTE_CONSULTA = process.env.BRAIN_SOMENTE_CONSULTA === "1";
+export const SOMENTE_CONSULTA = !/^(0|false|)$/i.test((process.env.BRAIN_SOMENTE_CONSULTA ?? "").trim());

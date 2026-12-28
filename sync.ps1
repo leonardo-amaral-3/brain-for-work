@@ -71,14 +71,15 @@ if ($RemoverAntigas -and $Acao -ne 'push') { throw '-RemoverAntigas so vale no p
 $manifestoPath = Join-Path $repo 'manifesto.json'
 if (-not (Test-Path $manifestoPath)) { throw "$manifestoPath nao existe; sem ele nao sei o que a instalacao leva." }
 $manifesto = Get-Content $manifestoPath -Raw | ConvertFrom-Json
-$manifestoSkills = @($manifesto.skills)
+$manifestoSkills = @($manifesto.skills | Where-Object { $_ })
 $hooksVersionados = @($manifesto.hooks)
 $antigasSkills = @($manifesto.antigas.skills | Where-Object { $_ })
 $antigasHooks = @($manifesto.antigas.hooks | Where-Object { $_ })
+$antigasPacote = @($manifesto.antigas.pacote | Where-Object { $_ })
 # Arquivos do consumidor (golden set, casos do smoke) que moram na instalacao e nunca no repo publico:
 # nem o status os compara, nem o pull os traz, nem o push os apaga. Casa pelo nome do arquivo.
 $privados = @($manifesto.privados | Where-Object { $_ })
-if ($manifestoSkills.Count -eq 0 -or $hooksVersionados.Count -eq 0) { throw 'manifesto.json sem skills ou sem hooks.' }
+if ($hooksVersionados.Count -eq 0) { throw 'manifesto.json sem hooks.' }
 # skills e hooks viram caminho de copia: so nome simples, sem / nem .. nem espaco.
 foreach ($lista in @('skills', 'hooks')) {
   $ruins = @(@($manifesto.$lista) | Where-Object { -not ($_ -is [string]) -or $_ -notmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*$' })
@@ -391,6 +392,8 @@ $difs = @()
 foreach ($p in $pares) {
   $rels = @(Relativos $p.repo $p.arquivos) + @(Relativos $p.vivo $p.arquivos) | Sort-Object -Unique
   foreach ($rel in $rels) {
+    # Arquivo do servidor que saiu do repo: e assunto de `antigas`, nao diferenca (o pull o traria de volta).
+    if ($antigasPacote -contains (($p.nome -replace '^brain-mcp/', '') + '/' + ($rel -replace '\\', '/'))) { continue }
     $a = Join-Path $p.repo $rel
     $b = Join-Path $p.vivo $rel
     $ha = Hash $a
@@ -450,6 +453,11 @@ foreach ($n in $antigasSkills) {
 foreach ($n in $antigasHooks) {
   if (-not (NomeSeguro $n)) { Aviso "nome invalido em antigas.hooks: $n"; continue }
   $c = Join-Path (Join-Path $claudeHome 'hooks') $n
+  if (Test-Path -LiteralPath $c -PathType Leaf) { $antigasInstaladas += $c }
+}
+foreach ($n in $antigasPacote) {
+  if ($n -notmatch '^(src|scripts)/' -or $n -match '\.\.') { Aviso "caminho invalido em antigas.pacote: $n"; continue }
+  $c = Join-Path $BrainDir ($n -replace '/', '\')
   if (Test-Path -LiteralPath $c -PathType Leaf) { $antigasInstaladas += $c }
 }
 

@@ -17,7 +17,7 @@ cd ~/brain-for-work
 ./install.sh            # Windows PowerShell: .\install.ps1
 ```
 
-O instalador compila o servidor MCP, copia skills e hooks para `~/.claude`, liga os hooks no
+O instalador compila o servidor MCP, copia os hooks para `~/.claude`, liga os hooks no
 `~/.claude/settings.json` (guardando um `.bak`), registra o MCP `brain` e cria os dois arquivos de
 config locais. É idempotente. `./install.sh --dry-run` mostra o que faria.
 
@@ -61,3 +61,20 @@ três variáveis acima e rode `brain index` de novo. A versão de colar de uma v
 `node scripts/prova-instalacao.mjs` repete este quickstart numa pasta temporária, com `HOME` temporário,
 um `claude` de mentira e sem rede, e só sai `0` se a decisão do exemplo voltar no rank 1. Nunca toca o
 seu `~/.claude` de verdade.
+
+## Vindo da 0.4
+
+Esta versão é só memória. Antes de instalá-la por cima de uma 0.4:
+
+- **O plugin `gm` e as skills dele saíram deste marketplace.** Se você os usa, fique na tag 0.4 ou desinstale o plugin
+  (`/plugin uninstall gm`); não há substituto aqui. O instalador não apaga as skills que já estão em `~/.claude`.
+- **Dois hooks antigos seguem ligados, em três entradas, até você tirá-los.** O instalador só acrescenta ao `settings.json`. O `falas.js`
+  (`UserPromptSubmit`) continua gravando o texto inteiro de cada prompt em `~/.claude/esteira/falas.jsonl`, e o
+  `portao-pr.js` (`PreToolUse`) pode recusar o `gh pr create` e o `gh pr merge` quando as skills do `gm` saírem. Se você não usa mais o `gm`,
+  apague as três entradas (o `portao-pr.js` tem duas) do `~/.claude/settings.json`, depois `falas.js`, `portao-pr.js` e `config-efetiva.cjs` de
+  `~/.claude/hooks`, e o `falas.jsonl` se não quiser guardá-lo. Se ainda usa o `gm`, deixe: agora são daquele projeto.
+- **A tool `criterio` acabou.** Skill que ainda a chama para de funcionar: atualize ou remova antes. Os critérios gravados
+  não são apagados: ficam na tabela `criterio_eventos` do `data/brain.db`, que nada daqui lê mais. Exporte-os antes de
+  apagar ou refazer esse arquivo.
+- **Config sem `escrita` agora quer dizer "nunca comenta no GitHub".** Antes, queria dizer "comenta nos repos indexados".
+  Para manter os comentários, liste os repos em `escrita.comentarioNoCard` (veja [configuração](configuration.pt-BR.md)).

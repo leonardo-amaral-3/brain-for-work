@@ -49,7 +49,7 @@ O `/diario` no fim continua valendo, para a narrativa da sessão. `lembrar` é p
 
 ## A esteira
 
-A mesma rota completa e os mesmos 5 gates descritos em `claude-brain/docs/esteira-gm.md` › `## O
+A mesma rota completa e os mesmos 5 gates descritos em `docs/esteira-gm.md` do repo `gm` › `## O
 caminho`, com três deltas que valem para todo o workspace `pessoal`:
 
 1. **G2 sem segundo humano.** Não há outra pessoa para revisar a spec. O passo `especificar` dispara o revisor
@@ -94,7 +94,7 @@ declara as suas no `CLAUDE.md` dele):
 
 ## Onde ficam as coisas
 
-- `claude-brain/` — o setup distribuído (brain MCP, skills `gm-*`, hooks, templates). Tem
+- `claude-brain/` — o setup distribuído (brain MCP, hooks de memória, templates; a esteira e as skills são do repo `gm`). Tem
   `CLAUDE.md` e board próprios (Project 3).
 - `claude/diario/`, `claude/mapas/` — cofre Obsidian deste workspace: sessões e mapas de arquitetura.
 - `notas/` — notas soltas.

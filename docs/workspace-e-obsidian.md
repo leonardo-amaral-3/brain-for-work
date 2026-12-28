@@ -1,7 +1,10 @@
 # O workspace e o cofre Obsidian
 
 Esta é a parte que nenhum arquivo de configuração explica: **como as pastas precisam estar
-montadas** para o brain, as skills e os hooks se encontrarem.
+montadas** para o brain e os hooks se encontrarem.
+
+> As skills `/diario`, `/mapear` e `gm-*` citadas abaixo são do projeto separado `gm`. O brain
+> funciona sem elas: indexa essas pastas seja quem for que as escreva.
 
 ## A regra única
 
@@ -20,7 +23,7 @@ onde estão.
 ~/meu-workspace/                    ← raiz do workspace = cofre do Obsidian
 ├── .obsidian/                      ← config do cofre (o Obsidian cria)
 │   └── app.json                    ← userIgnoreFilters: esconde os repos da busca (ver abaixo)
-├── CLAUDE.md                       ← as 2 regras + a seção ## Board que as skills gm-* leem
+├── CLAUDE.md                       ← as 2 regras do brain (e, se você usa a esteira gm, o ## Board)
 │
 ├── claude/                         ← tudo que o Claude escreve, num lugar só
 │   ├── diario/                     ← notas de sessão      (hook SessionEnd + skill /diario)
@@ -31,8 +34,8 @@ onde estão.
 │
 ├── planning/                       ← specs de feature, uma pasta por feature
 │   ├── 214-estorno-parcial/
-│   │   ├── spec.md                 ← a spec única (gm-spec)
-│   │   └── tasks/                  ← uma task por arquivo (gm-plan-tasks)
+│   │   ├── spec.md                 ← a spec única
+│   │   └── tasks/                  ← uma task por arquivo
 │   └── _arquivo/                   ← features encerradas → indexadas como status=arquivado
 │
 ├── notas/                          ← notas do produto que não são de repo nenhum
@@ -94,7 +97,7 @@ nada, será que quebrou?".
 | `claude/diario/` | skill `/diario` | quando você pede, ou para consertar nota que ficou pela metade |
 | `claude/decisoes/` | tool `mcp__brain__lembrar` | na hora em que algo é decidido |
 | `claude/mapas/` | skill `/mapear <repo>` | depois de mudança estrutural num repo |
-| `planning/<n>-<slug>/` | skills `/gm-spec` e `/gm-plan-tasks` | ao especificar e quebrar uma feature |
+| `planning/<n>-<slug>/` | você, ou a esteira `gm` | ao especificar e quebrar uma feature |
 
 Tudo isso é markdown comum, legível e editável à mão. Nada é banco de dados — o índice do brain é
 derivado e pode ser reconstruído do zero a qualquer momento.
@@ -149,22 +152,17 @@ cwd da sessão
    ▼
 workspace  ──────────►  <workspace>/claude/{diario,decisoes,mapas}   ← hooks e skills escrevem aqui
    │
-   │  <workspace>/CLAUDE.md, seção ## Board
-   ▼
-board do GitHub  ────►  as skills gm-* sabem onde criar card e mover coluna
-   │
    │  brain-mcp/brain.config.json, lista de roots
    ▼
 índice (data/brain.db)  ──►  search_context, vizinhanca, feature_timeline
 ```
 
-Três configurações, três papéis distintos, e é comum confundi-los:
+Duas configurações, dois papéis distintos, e é comum confundi-los:
 
 - **`brain-workspaces.json`** diz aos **hooks** onde estão os workspaces. Não afeta a busca.
 - **`brain.config.json`** diz ao **servidor** o que indexar. Não afeta os hooks.
-- **`CLAUDE.md`** diz às **skills `gm-*`** qual é o board. Não afeta nenhum dos dois.
 
-Mudou de lugar uma pasta? Provavelmente precisa atualizar os três.
+Mudou de lugar uma pasta? Provavelmente precisa atualizar os dois.
 
 ## Dois workspaces na mesma máquina
 
@@ -197,7 +195,7 @@ cp ~/claude-brain/templates/Sessões.base claude/diario/
 cp ~/claude-brain/templates/mapas-README.md claude/mapas/README.md
 ```
 
-1. Preencha a seção `## Board` do `CLAUDE.md` (o template traz os comandos `gh` que descobrem os IDs).
+1. Ajuste o `CLAUDE.md` copiado: o nome do workspace e os termos do seu domínio.
 2. Abra `~/meu-workspace` como cofre no Obsidian e adicione os repos ao `userIgnoreFilters`.
 3. Aponte as roots do `brain.config.json` para as pastas acima.
 4. Registre o workspace no `~/.claude/brain-workspaces.json`.

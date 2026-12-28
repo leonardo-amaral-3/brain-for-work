@@ -34,15 +34,14 @@ Variables in paths: `${HOME}`, `${CLAUDE_HOME}`, `${BRAIN_ROOT}` (the package fo
 | `git` | `${BRAIN_ROOT}/data/git/docs` | commit history, filled by the `git` sync |
 | `diario` | `<workspace>/claude/diario` | session notes (the SessionEnd hook writes here) |
 | `decisao` | `<workspace>/claude/decisoes` | decisions recorded by the `lembrar` tool |
-| `mapa` | `<workspace>/claude/mapas` | architecture maps (skill `mapear`) |
+| `mapa` | `<workspace>/claude/mapas` | architecture maps (written by you or by Claude) |
 | `memoria` | `~/.claude/projects/<slug>/memory` | Claude's memory for that project |
 | `notas` | loose product notes | everything that is not in a repo |
 
 Other keys: `github.repos` (`owner/repo` list to sync cards and PRs), `git.repos` (local path plus name),
-`codeExtensions`, `excludeDirs`, `excludeFiles`, `maxCodeFileBytes`, and the four below.
+`codeExtensions`, `excludeDirs`, `excludeFiles`, `maxCodeFileBytes`, and the three below.
 
 - `pack`: a [domain pack](pack.md) folder or file.
-- `preset`: the policy preset (default `gm-github`); `null` turns presets and pack policy off.
 - `dados`: where the `git`/`github` mirrors live (`BRAIN_DATA` overrides it; default
   `<package>/data`). If you change it, change the two `data/...` roots with it.
 - `escrita.comentarioNoCard`: the only repos where `lembrar` may post a decision as a GitHub card
@@ -76,13 +75,6 @@ but these) split the sources whose path does not say which workspace they belong
 commits). The folder layout, the Obsidian vault and the note frontmatter are in
 [workspace-e-obsidian.md](workspace-e-obsidian.md) (Portuguese).
 
-## 3. The workspace `CLAUDE.md`
-
-The pipeline has no board ids written in its skills: it reads the `## Board` and `## Convenções da
-esteira` sections of the workspace `CLAUDE.md`. Copy `templates/CLAUDE.example.md` to the workspace root
-and fill it in; the template carries the `gh` commands that discover each id. Without it the pipeline
-stops and asks.
-
 ## Environment variables
 
 | Variable | Effect |
@@ -90,11 +82,12 @@ stops and asks.
 | `BRAIN_CONFIG` | another `brain.config.json` |
 | `BRAIN_DB` | another index database |
 | `BRAIN_DATA` | where the `git`/`github` mirrors live |
-| `BRAIN_SOMENTE_CONSULTA=1` | a server that only queries: no lease, no scan, no writes |
+| `BRAIN_SOMENTE_CONSULTA=1` | the profile for agents (any value but empty, `0` or `false` turns it on): no `reindex`, no lease, no scan, no GitHub sync or comment; `lembrar` still records the decision locally (marked `[agente]`, without `supersede`; it shows up in searches, but the briefing and context hooks never inject it), the optional external judge still runs if you turned it on, and the `uso` table still logs calls. In the environment of a whole session, the diary hook writes no note |
+| `BRAIN_INJETAR=0` | the briefing and context hooks inject nothing in that session; the diary hook still writes its note (its background enrichment is `DIARIO_ENRIQUECER=0`) |
 | `BRAIN_JEV`, `TYPESAFE_API_KEY` | optional external judge, off by default ([security](security.md)) |
 
 ## Check it
 
-`brain doctor` checks Node, the config, the index, the MCP registration and duplicated skills.
-`node plugins/brain/hooks/config-efetiva.cjs mostrar --mcp <config> --cwd <workspace>` prints every
+`brain doctor` checks Node, the config, the index, the MCP registration and duplicated hooks.
+`node plugins/brain/hooks/brain-resolvedor.cjs mostrar --mcp <config> --cwd <workspace>` prints every
 effective value and the layer it came from.

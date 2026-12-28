@@ -1,30 +1,17 @@
 {
   "_comentario": [
     "Manifesto da instalacao: o que `install` e `sync` levam para ~/.claude, e o que saiu.",
-    "skills   -> nomes das pastas de ~/.claude/skills que a instalacao leva (a pasta de origem esta em `origens.skills`)",
-    "hooks    -> arquivos de ~/.claude/hooks que a instalacao leva (a lista fixa que o sync compara; a pasta de origem esta em `origens.hooks`; a instalacao guarda .bak e hook de terceiro)",
-    "origens  -> de onde cada nome sai no repo (plugins/<plugin>/...). O destino mantem os nomes de antes do #105 (gm-triage, gm-card, gm-release...); o `name:` da SKILL.md e reescrito para o nome da pasta de destino na ida e desfeito na volta.",
+    "O brain e so o servidor MCP e os hooks de contexto. A esteira (gm) e as skills moram em outro repo, com instalador proprio: por isso `skills` e vazio, e elas NAO entram em `antigas` (o --remover-antigas apagaria skills vivas de outro dono).",
+    "hooks    -> arquivos de ~/.claude/hooks que a instalacao leva (a pasta de origem esta em `origens.hooks`; a instalacao guarda .bak e hook de terceiro)",
     "registro -> o que o install liga no settings.json (a mesma coisa de templates/settings.hooks.json)",
     "privados -> nomes de arquivo do consumidor (golden set, casos do smoke) que vivem na instalacao e nunca entram no repo publico: o sync nao os compara, nao os traz e nao os apaga",
-    "antigas  -> o que ja foi desta instalacao e saiu do repo. O sync lista o que continua instalado e so remove com --remover-antigas.",
-    "           Nunca remove nada que nao esteja em `antigas`: skill de terceiro nao se distingue de skill velha so por estar fora do repo."
+    "antigas  -> o que ja foi desta instalacao e nao existe mais em lugar nenhum. O sync lista o que continua instalado e so remove com --remover-antigas. `antigas.pacote` sao arquivos do servidor (relativos a pasta dele): o pull nunca os traz de volta."
   ],
   "versao": 2,
-  "skills": [
-    "_comum",
-    "_esteira",
-    "_papeis",
-    "defuddle",
-    "diario",
-    "esteira",
-    "gm-card",
-    "gm-release",
-    "gm-triage",
-    "mapear"
-  ],
+  "skills": [],
   "hooks": [
     "brain-config.js",
-    "config-efetiva.cjs",
+    "brain-resolvedor.cjs",
     "jev.js",
     "brain-briefing.js",
     "brain-contexto.js",
@@ -32,26 +19,13 @@
     "obsidian-diario-titulo.js",
     "custo-contexto.js",
     "grafo-espelho.js",
-    "telemetria.js",
-    "falas.js",
-    "portao-pr.js"
+    "telemetria.js"
   ],
   "origens": {
-    "skills": {
-      "_comum": "plugins/gm/skills/_comum",
-      "_esteira": "plugins/gm/skills/_esteira",
-      "_papeis": "plugins/gm/skills/_papeis",
-      "defuddle": "plugins/brain/skills/defuddle",
-      "diario": "plugins/brain/skills/diario",
-      "esteira": "plugins/gm/skills/esteira",
-      "gm-card": "plugins/gm/skills/card",
-      "gm-release": "plugins/gm/skills/release",
-      "gm-triage": "plugins/gm/skills/triage",
-      "mapear": "plugins/brain/skills/mapear"
-    },
+    "skills": {},
     "hooks": {
       "brain-config.js": "plugins/brain/hooks",
-      "config-efetiva.cjs": "plugins/brain/hooks",
+      "brain-resolvedor.cjs": "plugins/brain/hooks",
       "jev.js": "plugins/brain/hooks",
       "brain-briefing.js": "plugins/brain/hooks",
       "brain-contexto.js": "plugins/brain/hooks",
@@ -59,9 +33,7 @@
       "obsidian-diario-titulo.js": "plugins/brain/hooks",
       "custo-contexto.js": "plugins/brain/hooks",
       "grafo-espelho.js": "plugins/brain/hooks",
-      "telemetria.js": "plugins/brain/hooks",
-      "falas.js": "plugins/gm/hooks",
-      "portao-pr.js": "plugins/gm/hooks"
+      "telemetria.js": "plugins/brain/hooks"
     },
     "pacote": "packages/brain-mcp"
   },
@@ -82,25 +54,6 @@
       "arquivo": "brain-contexto.js",
       "timeout": 10,
       "statusMessage": "Perguntando ao cerebro..."
-    },
-    {
-      "evento": "UserPromptSubmit",
-      "arquivo": "falas.js",
-      "timeout": 5
-    },
-    {
-      "evento": "PreToolUse",
-      "matcher": "Bash",
-      "arquivo": "portao-pr.js",
-      "if": "Bash(gh pr create *)",
-      "timeout": 30
-    },
-    {
-      "evento": "PreToolUse",
-      "matcher": "Bash",
-      "arquivo": "portao-pr.js",
-      "if": "Bash(gh pr merge *)",
-      "timeout": 30
     }
   ],
   "privados": [
@@ -120,6 +73,7 @@
       "gm-spec",
       "gm-tech-spec"
     ],
-    "hooks": []
+    "hooks": [],
+    "pacote": ["src/criterio.ts", "src/config-efetiva.cjs"]
   }
 }
