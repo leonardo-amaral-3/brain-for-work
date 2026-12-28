@@ -207,10 +207,12 @@ export async function registrarDecisao(
   const dir = dirDecisoes();
   mkdirSync(dir, { recursive: true });
   const data = hoje();
-  const nome = `${data}-${slug(d.fato) || "decisao"}`;
+  const nome = `${data}-${SOMENTE_CONSULTA ? "agente-" : ""}${slug(d.fato) || "decisao"}`;
   // O perfil de agente pode ter lido texto de terceiro: a marca vai no próprio fato, e por isso aparece no título, na
   // busca, no briefing e no aviso de decisão parecida.
-  const fato = SOMENTE_CONSULTA ? `[agente] ${d.fato}` : d.fato;
+  // Sem título próprio no meio do texto: uma seção lida sozinha não mostraria a marca.
+  const texto = (t: string) => (SOMENTE_CONSULTA ? t.replace(/^[ \t]*(#+[ \t]|[=-]+[ \t]*$)/gm, "") : t);
+  const fato = SOMENTE_CONSULTA ? `[agente] ${texto(d.fato)}` : d.fato;
 
   // Título é a primeira frase; se precisar cortar, corta na palavra inteira.
   const primeira = fato.split(/(?<=[.!?])\s/)[0];
@@ -225,11 +227,11 @@ export async function registrarDecisao(
     `---\n\n` +
     `# ${titulo}\n\n` +
     `${fato}\n` +
-    (d.porque ? `\n**Por quê:** ${d.porque}\n` : "") +
-    (d.alternativas ? `\n**Descartado:** ${d.alternativas}\n` : "") +
-    (d.refs?.length ? `\n**Refs:** ${d.refs.join(" · ")}\n` : "");
-  // O agente nunca reescreve nota: a de mesmo dia e mesmo começo ganha um número, até com dois processos ao mesmo
-  // tempo. A sessão normal regrava a de mesmo nome, como sempre fez (é o que o `supersede` do mesmo fato usa).
+    (d.porque ? `\n**Por quê:** ${texto(d.porque)}\n` : "") +
+    (d.alternativas ? `\n**Descartado:** ${texto(d.alternativas)}\n` : "") +
+    (d.refs?.length ? `\n**Refs:** ${texto(d.refs.join(" · "))}\n` : "");
+  // O agente nunca reescreve nota: o nome dele é à parte do da sessão normal, e a de mesmo começo ganha um número, até
+  // com dois processos ao mesmo tempo. A sessão normal regrava a de mesmo nome no mesmo dia, como sempre fez.
   let caminho = join(dir, `${nome}.md`);
   for (let i = 2; ; i++) {
     try {
