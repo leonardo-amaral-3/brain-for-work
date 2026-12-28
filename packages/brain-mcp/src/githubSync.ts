@@ -1,6 +1,7 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
 export interface GithubConfig {
   repos: string[]; // "minha-org/meu-repo"
@@ -52,12 +53,19 @@ export interface GithubSyncStats {
   ms: number;
 }
 
-function gh(args: string[]): string {
-  return execFileSync("gh", args, {
+/**
+ * Assíncrona de propósito: um sync faz dezenas de chamadas de rede e leva minutos. Síncrona, ela parava o
+ * processo inteiro, e com ele a busca de todas as sessões que o compartilham.
+ */
+const rodar = promisify(execFile);
+async function gh(args: string[]): Promise<string> {
+  const { stdout } = await rodar("gh", args, {
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
     windowsHide: true,
+    timeout: 5 * 60_000,
   });
+  return stdout;
 }
 
 function shortName(repo: string): string {
@@ -175,13 +183,13 @@ export class GithubSyncer {
       try {
         const max = String(this.cfg.maxItems);
         const issues = JSON.parse(
-          gh([
+          await gh([
             "issue", "list", "--repo", repoFull, "--state", "all", "--limit", max,
             "--json", "number,title,body,state,createdAt,updatedAt,closedAt,labels,author",
           ])
         ) as Array<Record<string, unknown>>;
         const prs = JSON.parse(
-          gh([
+          await gh([
             "pr", "list", "--repo", repoFull, "--state", "all", "--limit", max,
             "--json", "number,title,body,state,createdAt,updatedAt,mergedAt,labels,author,headRefName,baseRefName",
           ])
@@ -225,10 +233,10 @@ export class GithubSyncer {
             .map((l) => JSON.parse(l) as Record<string, unknown>);
 
         const issueComments = parseNd(
-          gh(["api", `repos/${repoFull}/issues/comments?since=${since}&per_page=100`, "--paginate", "--jq", ".[]"])
+          await gh(["api", `repos/${repoFull}/issues/comments?since=${since}&per_page=100`, "--paginate", "--jq", ".[]"])
         );
         const reviewComments = parseNd(
-          gh(["api", `repos/${repoFull}/pulls/comments?since=${since}&per_page=100`, "--paginate", "--jq", ".[]"])
+          await gh(["api", `repos/${repoFull}/pulls/comments?since=${since}&per_page=100`, "--paginate", "--jq", ".[]"])
         );
 
         const addComment = (raw: Record<string, unknown>, fromReview: boolean) => {

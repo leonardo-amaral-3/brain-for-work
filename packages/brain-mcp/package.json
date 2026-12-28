@@ -32,6 +32,7 @@
     "index:full": "node dist/cli.js --full",
     "start": "node dist/index.js",
     "smoke": "node scripts/smoke.mjs",
+    "compartilhado": "node scripts/compartilhado-teste.mjs",
     "concorrencia": "node scripts/concorrencia.mjs",
     "eval": "node scripts/eval.mjs",
     "artefato": "node scripts/artefato.mjs",

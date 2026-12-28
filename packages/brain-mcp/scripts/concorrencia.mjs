@@ -432,7 +432,7 @@ caso("para-ao-perder-o-lease", async () => {
     const r = await preencherEmbeddings(db, { embutir, aindaSouLider: () => ++recheques === 1 });
 
     ok(r.interrompido === true, "perder o lease devia devolver interrompido: true");
-    ok(r.feitos === 32, `esperava exatamente um lote (32) embutido, veio ${r.feitos}`);
+    ok(r.feitos === 8, `esperava exatamente um lote (8) embutido, veio ${r.feitos}`);
     // O que prova que o recheque vem ANTES do lote e não depois: o 2º lote nunca chegou a ser
     // gerado. Se a ordem estivesse invertida, lotes seria 2 — CPU gasta por quem já não é líder.
     ok(lotes === 1, `embedder chamado ${lotes}x; a 2ª chamada é trabalho de quem já perdeu o lease`);
@@ -441,14 +441,14 @@ caso("para-ao-perder-o-lease", async () => {
     const comVetor = Number(
       db.prepare("SELECT COUNT(*) c FROM chunks WHERE embedding IS NOT NULL").get().c
     );
-    ok(comVetor === 32, `esperava 32 chunks embutidos no banco, tem ${comVetor}`);
-    ok(r.restantes === 38, `restantes ${r.restantes}, esperava 38`);
+    ok(comVetor === 8, `esperava 8 chunks embutidos no banco, tem ${comVetor}`);
+    ok(r.restantes === 62, `restantes ${r.restantes}, esperava 62`);
 
     // Retomável, e o padrão sem aindaSouLider é o comportamento de hoje: o sucessor continua
     // de onde este parou, sem reembutir o que já tinha vetor.
     const r2 = await preencherEmbeddings(db, { embutir });
     ok(r2.interrompido === false, "sem aindaSouLider nada pode interromper o backfill");
-    ok(r2.feitos === 38, `o sucessor devia embutir os 38 restantes, embutiu ${r2.feitos}`);
+    ok(r2.feitos === 62, `o sucessor devia embutir os 62 restantes, embutiu ${r2.feitos}`);
     ok(r2.restantes === 0, `sobraram ${r2.restantes} chunks sem vetor`);
   } finally {
     db.close();

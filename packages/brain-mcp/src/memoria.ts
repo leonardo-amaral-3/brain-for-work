@@ -196,6 +196,7 @@ function publicarDecisaoNoCard(
 
   execFileSync("gh", ["issue", "comment", numero, "--repo", alvo, "--body", corpo], {
     encoding: "utf8",
+    timeout: 20_000, // síncrono: rede parada não pode segurar as outras sessões
     windowsHide: true,
   });
   return { onde: `${alvo}#${numero}`, motivo: "" };

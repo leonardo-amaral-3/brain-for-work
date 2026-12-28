@@ -24,7 +24,13 @@ async function getExtractor(): Promise<Extractor> {
       const { pipeline, env } = await import("@huggingface/transformers");
       // Sem telemetria e sem tentar baixar de novo o que já está no cache do usuário.
       (env as { allowRemoteModels?: boolean }).allowRemoteModels = true;
-      const pipe = await pipeline("feature-extraction", MODELO);
+      // 4 threads do onnxruntime em vez de todos os núcleos: medido em 06/12/2026 no brain.db
+      // (128 chunks pendentes), 4 threads com lote 8 levou 17,0 s contra 20,3 s do padrão
+      // (todos os núcleos, lote 32), com 56 s de CPU contra 127 s e pico de 1,5 GB contra 3,0 GB.
+      // Vetores iguais (cosseno mínimo 0,9999992) e top-10 idêntico nas consultas de teste.
+      const pipe = await pipeline("feature-extraction", MODELO, {
+        session_options: { intraOpNumThreads: 4, interOpNumThreads: 1 },
+      });
       pronto = true;
       return pipe as unknown as Extractor;
     })();
