@@ -80,6 +80,8 @@ disco (o índice, as decisões) ou a superfície pública das tools. Aqui ficam 
 - `plugins/brain/hooks/obsidian-diario-titulo.js` → `node scripts/diario-titulo-teste.mjs`.
 - `brain-resolvedor.cjs` (as duas cópias), `plugins/brain/hooks/brain-config.js` ou `packs/` →
   `node scripts/brain-resolvedor-teste.mjs`.
+- `.github/workflows/` → o YAML abre (`python3 -c 'import sys,yaml; yaml.safe_load(open(sys.argv[1]))' <arquivo>`) e, depois do
+  push, o check aparece na PR: arquivo quebrado não roda e não acusa nada nela.
 - `scripts/sem-dominio.mjs` → `node scripts/sem-dominio-teste.mjs`.
 - **Qualquer mudança**, por ser repo público: `node scripts/sem-dominio.mjs --termos
   <WS>/claude/brain-referencia/2026-12-02/termos.txt` sai `0` (sem `--permitir`; linha legítima leva
