@@ -86,6 +86,8 @@ const transcriptDesligado = arq => {
       for (const l of linhas) {
         const t = textoHumano(l);
         if (t) return temDesligado(t);
+        // Claude ja respondeu: quem abriu a sessao foi um comando sem texto, e nao ha marca a procurar adiante.
+        if (/"type":"assistant"/.test(l) && ehResposta(l)) return false;
       }
     }
     return temDesligado(textoHumano(resto));
@@ -96,6 +98,9 @@ const transcriptDesligado = arq => {
   }
   return false;
 };
+const ehResposta = (linha) => {
+  try { return JSON.parse(linha).type === 'assistant'; } catch { return false; }
+};
 // O texto de uma linha do transcript que seja mensagem humana; '' se nao for.
 function textoHumano(linha) {
   let r;
@@ -104,8 +109,9 @@ function textoHumano(linha) {
   const c = r.message && r.message.content;
   if (Array.isArray(c) && c.some(x => x && x.type === 'tool_result')) return '';
   const t = typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => (x && x.text) || '').join('\n') : '';
-  // Blocos do app nao sao fala: um `/model` antes da primeira mensagem nao pode tomar o lugar dela.
-  return t.replace(/<(system-reminder|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g, '').trim();
+  // Blocos do app nao sao fala: um `/model` antes da primeira mensagem nao pode tomar o lugar dela. O argumento
+  // digitado depois do comando e fala, e fica.
+  return t.replace(/<command-args>([\s\S]*?)<\/command-args>/g, '$1').replace(/<(system-reminder|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g, '').trim();
 }
 
 // Os passos 1 a 4 da precedencia: o argumento do slash command vira CHAVE do grafo. A query util

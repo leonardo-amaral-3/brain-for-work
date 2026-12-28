@@ -130,6 +130,10 @@ console.log("[brain=off] na primeira mensagem: nenhum contexto na sessão inteir
   afirmar(novo({ prompt: texto, transcript_path: tr }).stdout === "", "vale mesmo com a primeira mensagem de 3 MB");
   writeFileSync(tr, linha("<command-name>/model</command-name>\n<command-args></command-args>") + linha("<local-command-stdout>ok</local-command-stdout>") + linha("[brain=off] comece") + linha(texto));
   afirmar(novo({ prompt: texto, transcript_path: tr }).stdout === "", "um comando do app antes não conta como primeira mensagem");
+  writeFileSync(tr, linha("<command-name>/revisar</command-name>\n<command-args>a tela de pedidos</command-args>") + linha("[brain=off] depois"));
+  afirmar(novo({ prompt: texto, transcript_path: tr }).texto !== null, "o argumento digitado num comando conta como primeira mensagem");
+  writeFileSync(tr, linha("<command-name>/revisar</command-name>") + JSON.stringify({ type: "assistant", message: { content: "ok" } }) + "\n" + linha("[brain=off] depois"));
+  afirmar(novo({ prompt: texto, transcript_path: tr }).texto !== null, "depois da primeira resposta não se procura mais a marca");
   writeFileSync(tr, linha("comece") + linha("[brain=off] depois"));
   afirmar(novo({ prompt: texto, transcript_path: tr }).texto !== null, "só a primeira mensagem conta");
 }

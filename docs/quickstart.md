@@ -69,9 +69,9 @@ This version is memory only. Before you install it over a 0.4 setup:
 
 - **The `gm` plugin and its skills left this marketplace.** If you use them, keep the 0.4 tag or uninstall the plugin
   (`/plugin uninstall gm`); there is no replacement here. The installer does not delete skills already in `~/.claude`.
-- **Two old hooks stay on until you remove them.** The installer only adds to `settings.json`. `falas.js`
+- **Two old hooks stay on, in three entries, until you remove them.** The installer only adds to `settings.json`. `falas.js`
   (`UserPromptSubmit`) keeps writing the full text of every prompt to `~/.claude/esteira/falas.jsonl`, and `portao-pr.js`
-  (`PreToolUse`) can refuse `gh pr create` once the `gm` skills are gone. If you no longer use `gm`, delete both entries from
+  (`PreToolUse`) can refuse `gh pr create` and `gh pr merge` once the `gm` skills are gone. If you no longer use `gm`, delete the three entries (`portao-pr.js` has two) from
   `~/.claude/settings.json`, then `falas.js`, `portao-pr.js` and `config-efetiva.cjs` from `~/.claude/hooks`, and the
   `falas.jsonl` file if you do not want to keep it. If you still use `gm`, leave them: that project owns them now.
 - **The `criterio` tool is gone.** Skills that still call it stop working, so update or remove them first. Recorded
