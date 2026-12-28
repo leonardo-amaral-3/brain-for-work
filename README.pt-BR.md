@@ -92,7 +92,7 @@ pelo servidor) e `~/.claude/brain-workspaces.json` (onde estão seus workspaces;
 hooks). Detalhes em [docs/configuration.pt-BR.md](docs/configuration.pt-BR.md).
 
 - **Pack**: uma pasta com um `pack.json`, só de dados, que ensina ao cérebro o vocabulário do seu domínio:
-  sinônimos de busca, glossário e exemplos. Aponte os dois arquivos de config para ela. Veja
+  sinônimos de busca, glossário e exemplos. Aponte o `brain.config.json` para ela. Veja
   [docs/pack.pt-BR.md](docs/pack.pt-BR.md); há um exemplo em `packs/exemplo-comercio/`.
 - **Juiz externo opcional**: um cliente de juiz externo de LLM (`plugins/brain/hooks/jev.js`) pode filtrar o contexto
   dos hooks, rotear buscas e marcar decisões contraditórias. Vem **desligado**; cada uso é ligado

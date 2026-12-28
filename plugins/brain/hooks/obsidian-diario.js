@@ -15,6 +15,8 @@ const cp = require('child_process');
 const BS = String.fromCharCode(92);
 const EM_ANDAMENTO = '- _Resumo automático em andamento…_\n';
 if (process.env.DIARIO_HOOK) process.exit(0); // trava anti-recursao (claude -p filho)
+// Sessao inteira no perfil de agente: a nota dela entraria no briefing das outras como se fosse de pessoa.
+if (!/^(0|false|)$/i.test(String(process.env.BRAIN_SOMENTE_CONSULTA || '').trim())) process.exit(0);
 let input = '';
 process.stdin.on('data', d => (input += d));
 process.stdin.on('end', () => {

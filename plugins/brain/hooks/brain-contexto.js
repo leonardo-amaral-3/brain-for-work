@@ -104,7 +104,8 @@ function textoHumano(linha) {
   const c = r.message && r.message.content;
   if (Array.isArray(c) && c.some(x => x && x.type === 'tool_result')) return '';
   const t = typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => (x && x.text) || '').join('\n') : '';
-  return t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
+  // Blocos do app nao sao fala: um `/model` antes da primeira mensagem nao pode tomar o lugar dela.
+  return t.replace(/<(system-reminder|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g, '').trim();
 }
 
 // Os passos 1 a 4 da precedencia: o argumento do slash command vira CHAVE do grafo. A query util
@@ -536,7 +537,7 @@ const itensDoPasso5 = (primeiros, achados, jev) => {
 
     // Desligamento explicito: uma sessao que comeca com `[brain=off]` (sozinho ou ao lado de outros marcadores
     // `[x=y]`) nao recebe contexto em mensagem nenhuma. Quem abre a sessao decide; o hook nao sabe o porque.
-    if (process.env.BRAIN_INJETAR === '0' || temDesligado(prompt) || transcriptDesligado(h.transcript_path)) {
+    if (/^(0|false)$/i.test(String(process.env.BRAIN_INJETAR || '').trim()) || temDesligado(prompt) || transcriptDesligado(h.transcript_path)) {
       reg.desfecho = 'ignorado';
       return fim();
     }

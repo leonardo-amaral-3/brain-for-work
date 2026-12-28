@@ -9,7 +9,7 @@
 // `dist/` do brain-mcp é compilado numa pasta temporária (`tsc --outDir`), sem tocar em `brain-mcp/dist/`.
 // Uso: node scripts/brain-contexto-teste.mjs    Sai 0 se tudo passa, 1 se algum caso falha, 2 se o ambiente não deixa medir.
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -128,6 +128,8 @@ console.log("[brain=off] na primeira mensagem: nenhum contexto na sessão inteir
   afirmar(novo({ prompt: texto, transcript_path: tr }).stdout === "", "vale para as mensagens seguintes, pelo transcript");
   writeFileSync(tr, linha("[brain=off] " + "x".repeat(3 << 20)) + linha(texto));
   afirmar(novo({ prompt: texto, transcript_path: tr }).stdout === "", "vale mesmo com a primeira mensagem de 3 MB");
+  writeFileSync(tr, linha("<command-name>/model</command-name>\n<command-args></command-args>") + linha("<local-command-stdout>ok</local-command-stdout>") + linha("[brain=off] comece") + linha(texto));
+  afirmar(novo({ prompt: texto, transcript_path: tr }).stdout === "", "um comando do app antes não conta como primeira mensagem");
   writeFileSync(tr, linha("comece") + linha("[brain=off] depois"));
   afirmar(novo({ prompt: texto, transcript_path: tr }).texto !== null, "só a primeira mensagem conta");
 }
@@ -188,6 +190,7 @@ console.log("\ndecisão gravada por agente");
 console.log("BRAIN_INJETAR=0 desliga os dois hooks que injetam");
 {
   const extra = { BRAIN_INJETAR: "0" };
+  const falso = { BRAIN_INJETAR: "false" };
   // O briefing só fala quando há o que contar: uma sessão no diário.
   const d = openDb(dbArq);
   d.prepare("INSERT INTO docs (id, path, title, source, repo, feature, doc_type, status, data) VALUES (?,?,?,?,?,?,?,?,?)").run(++docId, join(ws, "claude", "diario", "sessao.md"), "Sessao de teste", "diario", null, null, "diario", null, "2026-12-01");
@@ -196,9 +199,23 @@ console.log("BRAIN_INJETAR=0 desliga os dois hooks que injetam");
   d.close();
   const briefing = { hook: "brain-briefing.js" };
   afirmar(novo({ prompt: marcador(121) }).texto && novo({ prompt: marcador(121) }, { extra }).stdout === "", "o de contexto se cala");
+  afirmar(novo({ prompt: marcador(121) }, { extra: falso }).stdout === "" && novo({ source: "startup" }, { ...briefing, extra: falso }).stdout === "", "`false` cala os dois também");
   const b = novo({ source: "startup" }, briefing).texto;
   afirmar(/Decisao de pessoa/.test(b) && !/plantada/.test(b), "o briefing não leva decisão de agente");
   afirmar(novo({ source: "startup" }, briefing).texto && novo({ source: "startup" }, { ...briefing, extra }).stdout === "", "o de briefing se cala");
+}
+
+console.log("diário: sessão no perfil de agente não grava nota");
+{
+  const tr = join(tmp, "diario.jsonl");
+  writeFileSync(tr, ["user", "assistant", "assistant"].map((type) => JSON.stringify({ type, message: { content: "uma sessao qualquer de teste" } })).join("\n"));
+  const dir = join(ws, "claude", "diario");
+  const notas = () => (existsSync(dir) ? readdirSync(dir).filter((x) => x.includes("sessao qualquer")).length : 0);
+  const o = { hook: "obsidian-diario.js" };
+  novo({ transcript_path: tr }, { ...o, extra: { DIARIO_ENRIQUECER: "0", BRAIN_SOMENTE_CONSULTA: "1" } });
+  afirmar(notas() === 0, "com BRAIN_SOMENTE_CONSULTA no ambiente da sessão: nenhuma nota");
+  novo({ transcript_path: tr }, { ...o, extra: { DIARIO_ENRIQUECER: "0" } });
+  afirmar(notas() === 1, "contraste: sem ela, a nota sai");
 }
 
 console.log("o hook nunca bloqueia");

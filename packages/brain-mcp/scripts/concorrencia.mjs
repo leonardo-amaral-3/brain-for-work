@@ -1536,6 +1536,13 @@ caso("somente-consulta-lembrar-nao-aposenta", async () => {
   const mesmoComeco = readdirSync(fx.decisoesDir).filter((x) => x.includes("decisao-de-teste"));
   ok(mesmoComeco.length === 3 && mesmoComeco.filter((x) => /^origem: agente$/m.test(readFileSync(join(fx.decisoesDir, x), "utf8"))).length === 2, `a sessão normal mexeu na nota do agente: ${mesmoComeco.join(", ")}`);
 
+  // --- cópias de agente não tomam o lugar da decisão de pessoa no aviso ---
+  const humana = "O arredondamento do frete usa sempre duas casas";
+  const h = await n.chamarCru("lembrar", { fato: humana });
+  for (let i = 0; i < 6; i++) await s.chamarCru("lembrar", { fato: `${humana} decimais` });
+  const aviso = await n.chamarCru("lembrar", { fato: `${humana} decimais, na nota` });
+  ok(new RegExp(`#${id(h)}\\b`).test(aviso.texto), `as cópias do agente esconderam a decisão de pessoa: ${aviso.texto.slice(0, 400)}`);
+
   // --- dois agentes ao mesmo tempo: nota nenhuma se perde ---
   const s2 = subirServidor(fx, "so-consulta-lembrar-2", { BRAIN_SOMENTE_CONSULTA: "sim" });
   await ate(() => s2.err.includes("modelo de embeddings pronto"), 30000, () => `o aquecimento do modelo -> ${s2.diagnostico()}`);

@@ -34,6 +34,15 @@ briefing runs before any message, so the marker does not cover it: start the ses
 environment and neither hook injects anything. The diary hook is separate and still runs; `DIARIO_ENRIQUECER=0` stops
 its background `claude -p` call.
 
+## The profile for agents
+
+`BRAIN_SOMENTE_CONSULTA=1` is for agents that read untrusted text. It is not read-only: `lembrar` still writes a local note,
+a row and a graph edge, with no limit on how many. It removes `reindex`, GitHub and `supersede`, and marks what is written
+as `[agente]`; the briefing and context hooks never inject those decisions, but a search returns them, marked. The external
+judge still runs if `BRAIN_JEV` turns it on, so leave it out of the agent's environment if its text must not leave the
+machine. Set the variable for the MCP server and, when the whole session is an agent's, in the session's environment too:
+the diary hook then writes no note.
+
 ## What the `uso` table records
 
 The index keeps a table `uso` with every tool call: which tool, the **arguments** (for `search_context`,

@@ -35,6 +35,15 @@ início de sessão roda antes de qualquer mensagem, e o marcador não o alcança
 ambiente e nenhum dos dois hooks injeta nada. O hook do diário é à parte e continua rodando; `DIARIO_ENRIQUECER=0`
 para a chamada de `claude -p` dele.
 
+## O perfil para agentes
+
+`BRAIN_SOMENTE_CONSULTA=1` é para agente que lê texto de terceiro. Não é só leitura: o `lembrar` ainda grava nota local,
+linha no banco e aresta no grafo, sem limite de quantas. Ele tira o `reindex`, o GitHub e o `supersede`, e marca o que grava
+com `[agente]`; os hooks de briefing e contexto nunca injetam essas decisões, mas a busca as devolve, marcadas. O juiz
+externo ainda roda se `BRAIN_JEV` o ligar: deixe-o fora do ambiente do agente se o texto não puder sair da máquina. Ligue a
+variável no servidor MCP e, quando a sessão inteira for de um agente, também no ambiente da sessão: aí o hook do diário não
+grava nota.
+
 ## O que a tabela `uso` grava
 
 O índice guarda uma tabela `uso` com toda chamada de tool: qual tool, os **argumentos** (no

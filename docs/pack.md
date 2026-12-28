@@ -45,8 +45,8 @@ node plugins/brain/hooks/brain-resolvedor.cjs mostrar [--cwd <dir>] [--mcp <brai
 
 1. Copy `packs/exemplo-comercio/` to a folder of your own and edit the `pack.json`.
 2. Run `node plugins/brain/hooks/brain-resolvedor.cjs validar-pack <your-folder>` until it exits `0`.
-3. Point at the pack in **two** places, read by different processes:
-   - `brain.config.json` (the MCP server): `"pack": "packs/exemplo-comercio"`
+3. Point at the pack:
+   - `brain.config.json` (the MCP server; it is the one the brain reads): `"pack": "packs/exemplo-comercio"`
    - `brain-workspaces.json` (optional, for other tools), in the workspace entry:
      `"pack": "packs/exemplo-comercio"`
 

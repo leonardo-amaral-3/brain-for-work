@@ -68,6 +68,11 @@ Esta versão é só memória. Antes de instalá-la por cima de uma 0.4:
 
 - **O plugin `gm` e as skills dele saíram deste marketplace.** Se você os usa, fique na tag 0.4 ou desinstale o plugin
   (`/plugin uninstall gm`); não há substituto aqui. O instalador não apaga as skills que já estão em `~/.claude`.
+- **Dois hooks antigos seguem ligados até você tirá-los.** O instalador só acrescenta ao `settings.json`. O `falas.js`
+  (`UserPromptSubmit`) continua gravando o texto inteiro de cada prompt em `~/.claude/esteira/falas.jsonl`, e o
+  `portao-pr.js` (`PreToolUse`) pode recusar o `gh pr create` quando as skills do `gm` saírem. Se você não usa mais o `gm`,
+  apague as duas entradas do `~/.claude/settings.json`, depois `falas.js`, `portao-pr.js` e `config-efetiva.cjs` de
+  `~/.claude/hooks`, e o `falas.jsonl` se não quiser guardá-lo. Se ainda usa o `gm`, deixe: agora são daquele projeto.
 - **A tool `criterio` acabou.** Skill que ainda a chama para de funcionar: atualize ou remova antes. Os critérios gravados
   não são apagados: ficam na tabela `criterio_eventos` do `data/brain.db`, que nada daqui lê mais. Exporte-os antes de
   apagar ou refazer esse arquivo.

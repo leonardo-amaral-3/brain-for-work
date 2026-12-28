@@ -57,6 +57,12 @@ function hoje(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** As mais parecidas, e as de pessoa antes: cópias gravadas por agente não tomam as vagas do aviso. */
+const asCinco = (v: DecisaoRelacionada[]) =>
+  v
+    .sort((a, b) => Number(a.fato.startsWith("[agente]")) - Number(b.fato.startsWith("[agente]")) || b.semelhanca - a.semelhanca)
+    .slice(0, 5);
+
 /**
  * Decisões anteriores que falam do mesmo assunto. Esta função NÃO afirma que há contradição —
  * julgar isso aqui seria chute com cara de certeza. Traz os candidatos com a semelhança medida
@@ -73,7 +79,7 @@ export async function decisoesRelacionadas(
     .prepare(
       `SELECT id, data, escopo, fato, embedding FROM decisoes
        WHERE supersedida_por IS NULL AND (? IS NULL OR escopo = ? OR escopo IS NULL)
-       ORDER BY ts DESC LIMIT 300`
+       ORDER BY fato LIKE '[agente]%', ts DESC LIMIT 300`
     )
     .all(escopo ?? null, escopo ?? null) as unknown as (Omit<DecisaoRelacionada, "semelhanca"> & {
     embedding: Uint8Array | null;
@@ -82,7 +88,7 @@ export async function decisoesRelacionadas(
 
   try {
     const [q] = await embedPassagens([fato]);
-    return candidatos
+    return asCinco(candidatos
       .filter((c) => c.embedding)
       .map((c) => ({
         id: c.id,
@@ -91,22 +97,18 @@ export async function decisoesRelacionadas(
         fato: c.fato,
         semelhanca: cosseno(q, deBlob(c.embedding!)),
       }))
-      .filter((c) => c.semelhanca >= LIMIAR_MESMO_ASSUNTO)
-      .sort((a, b) => b.semelhanca - a.semelhanca)
-      .slice(0, 5);
+      .filter((c) => c.semelhanca >= LIMIAR_MESMO_ASSUNTO));
   } catch {
     // Sem embeddings: cai para sobreposição de termos, que é grosseiro mas melhor que nada.
     const termos = new Set(fato.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
-    return candidatos
+    return asCinco(candidatos
       .map((c) => {
         const outros = new Set(c.fato.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
         let comum = 0;
         for (const t of termos) if (outros.has(t)) comum++;
         return { id: c.id, data: c.data, escopo: c.escopo, fato: c.fato, semelhanca: comum / Math.max(1, termos.size) };
       })
-      .filter((c) => c.semelhanca >= 0.5)
-      .sort((a, b) => b.semelhanca - a.semelhanca)
-      .slice(0, 5);
+      .filter((c) => c.semelhanca >= 0.5));
   }
 }
 

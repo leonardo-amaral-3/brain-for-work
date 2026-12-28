@@ -92,7 +92,7 @@ server) and `~/.claude/brain-workspaces.json` (where your workspaces are; read b
 Details in [docs/configuration.md](docs/configuration.md).
 
 - **Pack**: a folder with a `pack.json`, data only, that teaches the brain your domain's vocabulary: search
-  synonyms, glossary and examples. Point both config files at it. See [docs/pack.md](docs/pack.md); an
+  synonyms, glossary and examples. Point `brain.config.json` at it. See [docs/pack.md](docs/pack.md); an
   example is in `packs/exemplo-comercio/`.
 - **Optional external judge**: a client for an external LLM judge (`plugins/brain/hooks/jev.js`) can filter hook
   context, route searches and flag contradictory decisions. It is **off by default**; each use
