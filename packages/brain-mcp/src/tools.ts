@@ -58,11 +58,14 @@ export function registerTools(
    * `roteador`, que lê `BRAIN_JEV` na hora) e o escolhedor é o adaptador do cliente. Só o teste
    * (`scripts/roteador.mjs`) passa outro.
    */
-  roteador: { ligado: () => boolean; escolher: EscolherFonte } = {
-    ligado: () => roteadorLigado(),
-    escolher: escolherFonteJev,
-  }
+  opcoes: {
+    ligado?: () => boolean;
+    escolher?: EscolherFonte;
+    /** A sessão do Claude dona desta conexão. Sem ela, vale a do ambiente (um processo por sessão). */
+    sessao?: string;
+  } = {}
 ): void {
+  const roteador = { ligado: opcoes.ligado ?? (() => roteadorLigado()), escolher: opcoes.escolher ?? escolherFonteJev };
   // A config do boot (cache de `loadConfig`): um pack movido depois do boot não derruba o servidor.
   const textos = descricoes(produto, loadConfig().efetiva.exemplos);
   // Toda chamada vira uma linha em `uso` — é o que transforma "acho que o Claude
@@ -83,7 +86,7 @@ export function registerTools(
           // NULL, que é o que mantém essas linhas fora do denominador em `scripts/uso.mjs`.
           const sem: unknown = resp?._meta?.brain?.semantica;
           // Sessão e tool_use_id ligam a linha ao transcript (painel Ganho). Ambos anuláveis.
-          const sessaoEnv = process.env.CLAUDE_CODE_SESSION_ID;
+          const sessaoEnv = opcoes.sessao ?? process.env.CLAUDE_CODE_SESSION_ID;
           const sessao = typeof sessaoEnv === "string" && sessaoEnv !== "" ? sessaoEnv : null;
           const tuid: unknown = extra?._meta?.["claudecode/toolUseId"];
           db.prepare(

@@ -136,9 +136,31 @@ rotatividade — e varredura periódica de 5 minutos para o resto. Código não 
 rajada. **Nenhuma varredura acontece no caminho da consulta** (antes, uma busca podia pagar a
 varredura inteira de todos os repos).
 
+## Um processo para todas as sessões
+
+O modelo e os vetores ocupam mais de 1 GB, e um servidor por sessão multiplicava isso pelo número de sessões.
+Em Linux e macOS, o que cada sessão mantém é uma **ponte** (`dist/ponte.js`, uns 16 MB): ela repassa o MCP por um
+socket Unix a um processo só, o **compartilhado** (`dist/servidor.js` com `BRAIN_SOCKET`).
+
+- **Sobe e desce sozinho.** A primeira sessão o inicia; 10 min depois de a última fechar, ele sai. Uma trava do
+  sistema operacional garante um só, mesmo com várias sessões abrindo juntas.
+- **Se ele cair, ninguém reinicia sessão.** A ponte sobe outro e refaz a leitura que estava no meio. `lembrar` e
+  `reindex` não são refeitos: a chamada volta com erro dizendo para conferir, porque a gravação pode ter acontecido.
+- **Só o seu usuário alcança.** O socket fica em `$XDG_RUNTIME_DIR/brain-mcp-<uid>/` (pasta `0700`, socket `0600`);
+  não há porta de rede. Com a pasta aberta a outros, a ponte se recusa a usar. O log fica ao lado, em `<nome>.log`.
+- **Build ou config nova valem para as sessões novas.** O nome do socket sai do código compilado, da config e das
+  variáveis `BRAIN_*`/`TYPESAFE_*`: mudou algum, nasce outro processo, e o antigo atende quem já estava nele.
+- **Custo:** o trabalho pesado (grafo, recarga dos vetores) roda no mesmo processo que responde, então uma busca
+  feita bem nessa hora espera alguns segundos.
+
+`BRAIN_COMPARTILHADO=0` volta ao servidor inteiro por sessão. É também o que vale no Windows, com
+`BRAIN_SOMENTE_CONSULTA` e quando `BRAIN_DB` aponta para outro índice (aí, `BRAIN_COMPARTILHADO=1` força o
+compartilhado). `BRAIN_OCIOSO_MS` muda os 10 min; `BRAIN_ESPERA_MS`, os 45 s de espera pela subida. Prova:
+`npm run compartilhado`.
+
 ## Escritor único do índice
 
-Várias sessões do Claude Code abertas ao mesmo tempo são vários servidores `brain` contra o **mesmo**
+Sem o processo compartilhado (ou na troca de um por outro), há vários servidores `brain` contra o **mesmo**
 `brain.db`. Antes, todos varriam os mesmos arquivos, reconstruíam o mesmo grafo e calculavam os
 mesmos vetores simultaneamente: trabalho multiplicado por N e tempestade de lock, com
 `database is locked` chegando ao usuário no meio de um `lembrar`.
@@ -307,6 +329,7 @@ npm run colher             # recolhe o golden set da tabela uso, preservando os 
 npm run contradicao -- --enviar   # critério 4 do #46: mede a marca do Jev em substituições conhecidas (manda fatos à TypeSafe AI)
 npm run uso                # quantas vezes o Claude chamou cada tool
 npm run smoke              # sobe o servidor por stdio e testa as tools
+npm run compartilhado      # um processo para todas as sessões: subida simultânea, queda, permissões, sem rede
 npm run jev                # cliente do Jev e filtro do hook (T1-T16), com o cliente falso e um índice de prova montado pelo teste: sem rede e sem o índice vivo
 npm run roteador           # roteador de source (limiar, teto, quedas), só com o Jev falso, sem rede
 node scripts/injecao.mjs --desde <dia> --ate <dia> --base origin/dev --portao jev   # portão do filtro do Jev no hook
