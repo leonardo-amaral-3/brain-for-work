@@ -1481,18 +1481,12 @@ caso("somente-consulta-nao-varre", async () => {
     `o servidor parou de achar o que o snapshot tem: ${busca.texto.slice(0, 160)}`
   );
 
-  // --- a tool reindex recusa, e recusa TAMBÉM com forcar ---
+  // --- a tool reindex nem existe, com ou sem forcar ---
   // A escapatória do TD-5 existe para disputar a liderança com outro processo. Aqui não há de
   // quem disputar: se o `forcar` passasse, o eval indexaria o próprio snapshot que congelou.
   for (const args of [{ full: true }, { full: true, forcar: true }]) {
     const r = await s.chamarCru("reindex", args);
-    const como = JSON.stringify(args);
-    ok(!r.falhou, `reindex ${como} veio como erro de protocolo, não como recusa: ${r.resumo()}`);
-    ok(/não reindexei/i.test(r.texto), `reindex ${como} não recusou: ${r.texto.slice(0, 200)}`);
-    ok(
-      /somente-consulta/i.test(r.texto),
-      `a recusa de ${como} não diz o motivo (modo somente-consulta): ${r.texto.slice(0, 200)}`
-    );
+    ok(r.falhou, `reindex ${JSON.stringify(args)} foi atendida em somente-consulta: ${r.texto.slice(0, 200)}`);
   }
   ok(lerLider(fx.db) === null, "o reindex recusado promoveu o processo a líder assim mesmo");
   ok(

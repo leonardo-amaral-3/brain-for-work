@@ -185,8 +185,12 @@ console.log("manifesto com nome perigoso em `antigas` nunca vira caminho fora da
   const fora = join(tmp, "nao-apague");
   mkdirSync(fora, { recursive: true });
   writeFileSync(join(fora, "arq.txt"), "x");
-  writeFileSync(join(repo, "manifesto.json"), JSON.stringify({ ...m, antigas: { skills: ["../../nao-apague", "..", "a/b"], hooks: [], pacote: ["src/../../../nao-apague/arq.txt", "package.json"] } }));
+  writeFileSync(join(repo, "manifesto.json"), JSON.stringify({ ...m, antigas: { skills: ["../../nao-apague", "..", "a/b"], hooks: [], pacote: [`src/${"../".repeat(5)}nao-apague/arq.txt`, "package.json"] } }));
   const r = rodar("sync.sh", ["push", "--remover-antigas"]);
+  mkdirSync(join(env.BRAIN_DIR, "src"), { recursive: true });
+  afirmar(existsSync(join(env.BRAIN_DIR, `src/${"../".repeat(5)}nao-apague/arq.txt`)), "o caminho perigoso do teste aponta mesmo para o arquivo de fora");
+  rodar("sync.sh", ["push", "--remover-antigas"]);
+  afirmar(existsSync(join(env.BRAIN_DIR, "package.json")), "o package.json do servidor fica");
   afirmar(r.status === 0 && existsSync(join(fora, "arq.txt")) && existsSync(join(cfg, "skills")), "nada fora de skills/ é removido");
   afirmar((r.saida.match(/nome invalido em antigas\.skills/g) || []).length === 3, "os três nomes inválidos foram recusados com aviso");
   writeFileSync(join(repo, "manifesto.json"), JSON.stringify(m));

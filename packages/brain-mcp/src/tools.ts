@@ -522,7 +522,7 @@ export function registerTools(
       if (alvos.length === 0) {
         return text(
           `Nada no grafo para "${args.alvo}". Tente o número do card, o slug da feature ou o nome exato do arquivo. ` +
-            `Se o grafo estiver vazio, rode reindex.`
+            (SOMENTE_CONSULTA ? "" : "Se o grafo estiver vazio, rode reindex.")
         );
       }
       const limite = args.limite ?? 20;
@@ -578,6 +578,9 @@ export function registerTools(
       },
     },
     async (args) => {
+      // O agente pode ter lido texto de terceiro: ele acrescenta decisão, mas não tira de cena a de outra pessoa.
+      if (SOMENTE_CONSULTA && args.supersede)
+        return text("Não gravei: este servidor (somente-consulta) não aposenta decisão. Grave sem `supersede` e diga no `porque` qual ela contradiz; uma sessão normal faz a troca.");
       const relacionadas = await decisoesRelacionadas(db, args.fato, args.escopo);
       const r = await registrarDecisao(db, grafo, {
         fato: args.fato,

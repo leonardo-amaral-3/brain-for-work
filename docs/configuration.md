@@ -82,7 +82,7 @@ commits). The folder layout, the Obsidian vault and the note frontmatter are in
 | `BRAIN_CONFIG` | another `brain.config.json` |
 | `BRAIN_DB` | another index database |
 | `BRAIN_DATA` | where the `git`/`github` mirrors live |
-| `BRAIN_SOMENTE_CONSULTA=1` | the profile for agents: no `reindex`, no lease, no scan, no GitHub sync or comment; `lembrar` still records the decision locally and the `uso` table still logs calls |
+| `BRAIN_SOMENTE_CONSULTA=1` | the profile for agents: no `reindex`, no lease, no scan, no GitHub sync or comment; `lembrar` still records the decision locally (without `supersede`), the optional external judge still runs if you turned it on, and the `uso` table still logs calls |
 | `BRAIN_JEV`, `TYPESAFE_API_KEY` | optional external judge, off by default ([security](security.md)) |
 
 ## Check it

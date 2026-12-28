@@ -126,6 +126,8 @@ console.log("[brain=off] na primeira mensagem: nenhum contexto na sessão inteir
   const linha = (t) => JSON.stringify({ type: "user", message: { content: t } }) + "\n";
   writeFileSync(tr, linha("[brain=off] comece") + linha(texto));
   afirmar(novo({ prompt: texto, transcript_path: tr }).stdout === "", "vale para as mensagens seguintes, pelo transcript");
+  writeFileSync(tr, linha("[brain=off] " + "x".repeat(3 << 20)) + linha(texto));
+  afirmar(novo({ prompt: texto, transcript_path: tr }).stdout === "", "vale mesmo com a primeira mensagem de 3 MB");
   writeFileSync(tr, linha("comece") + linha("[brain=off] depois"));
   afirmar(novo({ prompt: texto, transcript_path: tr }).texto !== null, "só a primeira mensagem conta");
 }

@@ -76,19 +76,19 @@ const transcriptDesligado = arq => {
   let fd;
   try {
     fd = fs.openSync(String(arq || ''), 'r');
-    const b = Buffer.alloc(1 << 20);
-    const txt = b.toString('utf8', 0, fs.readSync(fd, b, 0, b.length, 0));
-    if (!txt.includes('[brain=off]')) return false;
-    for (const l of txt.split('\n')) {
-      let r;
-      try { r = JSON.parse(l); } catch { continue; }
-      if (!r || r.type !== 'user' || r.isMeta || r.isCompactSummary) continue;
-      const c = r.message && r.message.content;
-      if (Array.isArray(c) && c.some(x => x && x.type === 'tool_result')) continue;
-      let t = typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => (x && x.text) || '').join('\n') : '';
-      t = t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '');
-      if (t.trim()) return temDesligado(t);
+    const pedaco = Buffer.alloc(1 << 18);
+    const dec = new (require('string_decoder').StringDecoder)('utf8');
+    let resto = '';
+    // Le aos pedacos ate a primeira mensagem humana; uma linha gigante (imagem colada) nao corta o marcador.
+    for (let lido = 0, n; lido < (64 << 20) && (n = fs.readSync(fd, pedaco, 0, pedaco.length, null)) > 0; lido += n) {
+      const linhas = (resto + dec.write(pedaco.subarray(0, n))).split('\n');
+      resto = linhas.pop();
+      for (const l of linhas) {
+        const t = textoHumano(l);
+        if (t) return temDesligado(t);
+      }
     }
+    return temDesligado(textoHumano(resto));
   } catch {
     /* sem transcript legivel: vale so o prompt */
   } finally {
@@ -96,6 +96,16 @@ const transcriptDesligado = arq => {
   }
   return false;
 };
+// O texto de uma linha do transcript que seja mensagem humana; '' se nao for.
+function textoHumano(linha) {
+  let r;
+  try { r = JSON.parse(linha); } catch { return ''; }
+  if (!r || r.type !== 'user' || r.isMeta || r.isCompactSummary) return '';
+  const c = r.message && r.message.content;
+  if (Array.isArray(c) && c.some(x => x && x.type === 'tool_result')) return '';
+  const t = typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => (x && x.text) || '').join('\n') : '';
+  return t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
+}
 
 // Os passos 1 a 4 da precedencia: o argumento do slash command vira CHAVE do grafo. A query util
 // de um slash command nao e o nome do comando, e o ARGUMENTO — buscar "/gm-spec #11" por texto
