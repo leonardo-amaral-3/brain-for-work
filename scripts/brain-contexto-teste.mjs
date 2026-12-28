@@ -76,7 +76,7 @@ writeFileSync(wsArq, JSON.stringify({ db: dbArq, workspaces: [{ nome: "teste", p
 // O hook da base: os mesmos arquivos de hooks/, com o brain-contexto.js do origin/dev.
 const hooksBase = join(tmp, "hooks-base");
 cpSync(join(raiz, "plugins", "brain", "hooks"), hooksBase, { recursive: true });
-const base = spawnSync("git", ["show", "origin/dev:hooks/brain-contexto.js"], { cwd: raiz, encoding: "utf8" });
+const base = spawnSync("git", ["show", "origin/dev:plugins/brain/hooks/brain-contexto.js"], { cwd: raiz, encoding: "utf8" });
 const temBase = base.status === 0 && base.stdout.length > 0;
 if (temBase) writeFileSync(join(hooksBase, "brain-contexto.js"), base.stdout);
 else console.log("  (origin/dev não está neste clone: a comparação com a base é pulada)");
@@ -113,6 +113,21 @@ console.log("marcador [esteira passo=…]: resolve o card nomeado e injeta a viz
   afirmar(!/Card 121 de outro repo|Card 121 do brain/.test(outroNoCwd.texto || ""), "marcador de repo fora do índice: o #121 do repo do cwd (ou de outro) não entra");
   const slashAmbiguo = novo({ prompt: "/gm-implement #121 mais um texto qualquer" }, { cwd: ws });
   afirmar(slashAmbiguo.texto === null, "contraste: o slash `#121` na raiz do workspace é ambíguo (2 repos) e não injeta");
+}
+
+console.log("[brain=off] na primeira mensagem: nenhum contexto na sessão inteira");
+{
+  const texto = ROTEIRO + "\nsem marcador, é texto comum\n";
+  afirmar(novo({ prompt: `[brain=off]\n\n${texto}` }).stdout === "", "sozinho: não injeta");
+  afirmar(novo({ prompt: `[papel=x] [brain=off]\n\n${texto}` }).stdout === "", "ao lado de outro marcador: não injeta");
+  afirmar(novo({ prompt: `Background (from the session): abc\n\nTask:\n[papel=x] [brain=off]\n${texto}` }).stdout === "", "na tarefa de uma sessão filha: não injeta");
+  afirmar(novo({ prompt: `o que faz o [brain=off]? ${texto}` }).texto !== null, "no meio de uma frase não é marcador: injeta");
+  const tr = join(tmp, "t.jsonl");
+  const linha = (t) => JSON.stringify({ type: "user", message: { content: t } }) + "\n";
+  writeFileSync(tr, linha("[brain=off] comece") + linha(texto));
+  afirmar(novo({ prompt: texto, transcript_path: tr }).stdout === "", "vale para as mensagens seguintes, pelo transcript");
+  writeFileSync(tr, linha("comece") + linha("[brain=off] depois"));
+  afirmar(novo({ prompt: texto, transcript_path: tr }).texto !== null, "só a primeira mensagem conta");
 }
 
 console.log("marcador: o roteiro do passo não vira busca aberta");

@@ -19,13 +19,18 @@ hook, below, talks only to Claude Code, the way your session already does):
 
 The `brain` plugin's `SessionEnd` hook (`obsidian-diario.js`) writes the session note in 0.2 s, then
 starts `obsidian-diario-titulo.js` in the background. That process resumes the session that just ended
-in a fork (`claude -p --resume <id> --fork-session`) and runs `/diario` on it (a skill of the separate `gm` project; without it, a
-cheap call that only asks for a title and a summary), **with permission prompts
+in a fork (`claude -p --resume <id> --fork-session`) and runs `/diario` on it when that skill is installed in
+`~/.claude/skills` (it belongs to the separate `gm` project), **with permission prompts
 skipped**, because nobody is there to answer them. It reads the whole transcript, so text you pasted
 into the session (an issue, a web page) is read again by an unsupervised Claude that can write files.
 If that is not acceptable for a workspace, set `DIARIO_ENRIQUECER=0` in the environment Claude Code
 runs in: the note is still written, with a provisional title, and no `claude -p` runs. The session id
 is checked against the id format before it goes into the command line.
+
+Without the skill, the session is not resumed: a short `claude -p` call only asks for a title and a summary.
+
+A session whose first message starts with `[brain=off]` gets no context from the prompt hook. The start-of-session
+briefing runs before any message, so it is not covered.
 
 ## What the `uso` table records
 

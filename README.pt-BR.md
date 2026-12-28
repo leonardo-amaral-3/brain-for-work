@@ -9,6 +9,7 @@ O Brain for Work dá ao Claude Code a memória do seu produto inteiro.
   mais embeddings locais). O Claude pergunta "por que esse código existe?" e recebe a spec, o card, a
   PR e a decisão numa busca, em vez de dez `grep`s. Hooks situam cada sessão, trazem o contexto que
   cada prompt pede e escrevem a nota da sessão.
+
 É só memória: não traz skill nem processo de entrega, e funciona sozinho. (A esteira `gm`, que morava
 aqui, agora é um projeto separado, que pode usar o cérebro mas do qual ele não depende.)
 

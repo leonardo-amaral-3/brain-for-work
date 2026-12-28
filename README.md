@@ -9,6 +9,7 @@ Brain for Work gives Claude Code the memory of your whole product.
   embeddings). Claude asks it "why does this code exist?" and gets the spec, the card, the PR and
   the decision in one search instead of ten `grep`s. Hooks brief each session, add the context each
   prompt needs and write the session note.
+
 It is only memory: it carries no skills and no delivery process, and it works on its own. (The `gm` pipeline
 that used to live here is now a separate project, which can use the brain but is not needed by it.)
 

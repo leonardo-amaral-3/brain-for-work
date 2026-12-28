@@ -47,7 +47,7 @@ node plugins/brain/hooks/brain-resolvedor.cjs mostrar [--cwd <dir>] [--mcp <brai
 2. Run `node plugins/brain/hooks/brain-resolvedor.cjs validar-pack <your-folder>` until it exits `0`.
 3. Point at the pack in **two** places, read by different processes:
    - `brain.config.json` (the MCP server): `"pack": "packs/exemplo-comercio"`
-   - `brain-workspaces.json` (hooks), in the workspace entry:
+   - `brain-workspaces.json` (optional, for other tools), in the workspace entry:
      `"pack": "packs/exemplo-comercio"`
 
    The value accepts a folder or a file, with `${VAR}` (`HOME`, `CLAUDE_HOME`, `BRAIN_ROOT`).
@@ -55,7 +55,7 @@ node plugins/brain/hooks/brain-resolvedor.cjs mostrar [--cwd <dir>] [--mcp <brai
    shows the result.
 
 Note: one MCP process serves **all** the workspaces of its config, so the MCP's pack applies to all of
-them; the hooks read the pack of the workspace of the working directory. When they differ,
+them; the pack in `brain-workspaces.json` is read by other tools (such as `gm`) and by `mostrar`; it does not change the search. When they differ,
 `mostrar --mcp` prints `aviso: pack do MCP (<a>) difere do pack do workspace <name> (<b>)`.
 
 The example files (`brain.config.example.json` and `templates/brain-workspaces.example.json`) carry

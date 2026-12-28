@@ -9,10 +9,10 @@
 // detectar que uma decisão nova fala do mesmo assunto que uma antiga.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { dataDir, loadConfig } from "./config.js";
+import { SOMENTE_CONSULTA, loadConfig } from "./config.js";
 import { cosseno, deBlob, embedPassagens, paraBlob } from "./embeddings.js";
 import type { Grafo } from "./grafo.js";
 
@@ -111,14 +111,8 @@ export async function decisoesRelacionadas(
 }
 
 export interface EntradaAlvo {
-  /** `github.repos` da config. */
-  repos: string[];
-  /** Onde se pode comentar: `repos` em config legada, senao `escrita.comentarioNoCard`. */
+  /** Onde se pode comentar: `escrita.comentarioNoCard`. Ausente ou vazia = em lugar nenhum. */
   permitidos: string[];
-  /** `escrita` ausente na config: o comportamento de antes do opt-in. */
-  legado: boolean;
-  /** O card `n` existe em `repoFull`? (espelho local primeiro; depois o probe do `gh`.) */
-  temCard: (repoFull: string, n: string) => boolean;
 }
 
 export interface AlvoDoEscopo {
@@ -130,8 +124,7 @@ export interface AlvoDoEscopo {
 const curtoDe = (repoFull: string) => repoFull.split("/")[1] ?? repoFull;
 
 /**
- * Para onde vai o comentario de um escopo de card. Pura: o que toca disco ou rede entra por
- * `temCard`. O motivo de nao publicar volta junto, porque a resposta da tool o diz em voz alta:
+ * Para onde vai o comentario de um escopo de card. Pura. O motivo de nao publicar volta junto, porque a resposta da tool o diz em voz alta:
  * escopo que parece card e nao publica nao pode falhar em silencio. Escopo que nao e card
  * (feature, arquivo) volta com motivo vazio — nao ha o que explicar.
  */
@@ -143,7 +136,6 @@ export function alvoDoEscopo(escopo: string | undefined, e: EntradaAlvo): AlvoDo
   const qual = /^([\w.-]+)\/([\w.-]+)#(\d+)$/.exec(q);
   const curto = qual ? null : /^([\w.-]+)#(\d+)$/.exec(q);
   if (qual || curto) {
-    if (e.legado) return nao("alvo qualificado só publica com escrita.comentarioNoCard");
     if (qual) {
       const full = `${qual[1]}/${qual[2]}`;
       return e.permitidos.includes(full) ? sim(full, qual[3]) : nao("repo fora do opt-in escrita.comentarioNoCard");
@@ -154,30 +146,8 @@ export function alvoDoEscopo(escopo: string | undefined, e: EntradaAlvo): AlvoDo
     return nao(`nome curto ambíguo — use owner/repo#n (candidatos: ${cand.join(", ")})`);
   }
 
-  const puro = /^#?(\d+)$/.exec(q);
-  if (puro) {
-    if (!e.legado) return nao("número puro não publica: use owner/repo#n");
-    const cand = e.permitidos.filter((r) => e.temCard(r, puro[1]));
-    if (cand.length === 1) return sim(cand[0], puro[1]);
-    if (cand.length === 0) return nao("card não encontrado nos repos permitidos");
-    return nao(`escopo ambíguo — use owner/repo#n (candidatos: ${cand.join(", ")})`);
-  }
+  if (/^#?(\d+)$/.test(q)) return nao("número puro não publica: use owner/repo#n");
   return nao("");
-}
-
-/** `temCard` de verdade: o espelho em `dataDir` e, se o card ainda nao foi indexado, o probe do gh. */
-function temCardNoEspelhoOuGh(repoFull: string, n: string): boolean {
-  if (existsSync(join(dataDir(loadConfig()), "github", "docs", curtoDe(repoFull), "cards", `${n}.md`))) return true;
-  try {
-    execFileSync("gh", ["issue", "view", n, "--repo", repoFull, "--json", "number"], {
-      encoding: "utf8",
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return true;
-  } catch {
-    return false; // card não existe neste repo
-  }
 }
 
 /**
@@ -197,17 +167,16 @@ function temCardNoEspelhoOuGh(repoFull: string, n: string): boolean {
 function publicarDecisaoNoCard(
   d: DadosDecisao,
   id: number,
-  titulo: string,
-  temCard: EntradaAlvo["temCard"] = temCardNoEspelhoOuGh
+  titulo: string
 ): { onde: string | null; motivo: string } {
   const cfg = loadConfig();
-  const repos = cfg.github?.repos ?? [];
+  // O perfil dos agentes nunca publica: um texto de terceiro lido por eles nao pode virar comentario.
+  if (SOMENTE_CONSULTA) return { onde: null, motivo: "servidor em somente-consulta não comenta no GitHub" };
   const escrita = cfg.efetiva.escrita;
-  const legado = escrita === null || escrita === undefined;
-  const lista = !legado && Array.isArray((escrita as { comentarioNoCard?: unknown }).comentarioNoCard)
+  const lista = Array.isArray((escrita as { comentarioNoCard?: unknown } | null | undefined)?.comentarioNoCard)
     ? ((escrita as { comentarioNoCard: unknown[] }).comentarioNoCard.filter((r) => typeof r === "string") as string[])
     : [];
-  const r = alvoDoEscopo(d.escopo, { repos, permitidos: legado ? repos : lista, legado, temCard });
+  const r = alvoDoEscopo(d.escopo, { permitidos: lista });
   if (!r.alvo || !r.numero) return { onde: null, motivo: r.motivo };
   const alvo = r.alvo;
   const numero = r.numero;
@@ -233,8 +202,7 @@ function publicarDecisaoNoCard(
 export async function registrarDecisao(
   db: DatabaseSync,
   grafo: Grafo,
-  d: DadosDecisao,
-  temCard?: EntradaAlvo["temCard"]
+  d: DadosDecisao
 ): Promise<{ id: number; path: string; publicacao: { onde: string | null; motivo: string } }> {
   const dir = dirDecisoes();
   mkdirSync(dir, { recursive: true });
@@ -315,7 +283,7 @@ export async function registrarDecisao(
   // Espelha no card, para o revisor do CI enxergar o descartado (o cofre e local).
   let publicacao: { onde: string | null; motivo: string } = { onde: null, motivo: "" };
   try {
-    publicacao = publicarDecisaoNoCard(d, id, titulo, temCard);
+    publicacao = publicarDecisaoNoCard(d, id, titulo);
     if (publicacao.onde) console.error(`[brain] decisao #${id} publicada em ${publicacao.onde}`);
   } catch (err) {
     console.error("[brain] decisao gravada, mas nao publicada no card:", (err as Error).message);

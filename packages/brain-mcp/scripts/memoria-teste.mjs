@@ -109,13 +109,12 @@ try {
   {
     const { alvoDoEscopo } = await import(pathToFileURL(join(dist, "memoria.js")).href);
     const repos = ["minha-org/loja-api", "minha-org/loja-web"];
-    const tem = (set) => (r, n) => set.includes(`${r}#${n}`);
-    const base = (o) => ({ repos, permitidos: repos, legado: true, temCard: tem([]), ...o });
+    const base = (o) => ({ permitidos: [], ...o });
     const r = (escopo, o) => { const x = alvoDoEscopo(escopo, base(o)); return [x.alvo, x.motivo]; };
-    const optin = (lista) => ({ legado: false, permitidos: lista });
-    // legado: qualificado nao publica
-    igual(r("minha-org/loja-api#214", {}), [null, "alvo qualificado só publica com escrita.comentarioNoCard"], "legado: owner/repo#n nao publica");
-    igual(r("loja-api#214", {}), [null, "alvo qualificado só publica com escrita.comentarioNoCard"], "legado: repo#n nao publica");
+    const optin = (lista) => ({ permitidos: lista });
+    // sem a chave `escrita`: nada publica
+    igual(r("minha-org/loja-api#214", {}), [null, "repo fora do opt-in escrita.comentarioNoCard"], "sem lista: owner/repo#n nao publica");
+    igual(r("loja-api#214", {}), [null, "nenhum repo permitido com esse nome"], "sem lista: repo#n nao publica");
     // opt-in
     igual(r("minha-org/loja-api#214", optin(["minha-org/loja-api"])), ["minha-org/loja-api", ""], "opt-in: owner/repo#n permitido");
     igual(r("minha-org/loja-web#214", optin(["minha-org/loja-api"])), [null, "repo fora do opt-in escrita.comentarioNoCard"], "opt-in: repo fora da lista");
@@ -124,11 +123,7 @@ try {
     igual(r("loja-api#214", optin(["a/loja-api", "b/loja-api"])), [null, "nome curto ambíguo — use owner/repo#n (candidatos: a/loja-api, b/loja-api)"], "opt-in: nome curto ambiguo");
     igual(r("minha-org/loja-api#214", optin([])), [null, "repo fora do opt-in escrita.comentarioNoCard"], "escrita.comentarioNoCard: [] nunca publica");
     // numero puro
-    igual(r("214", { temCard: tem(["minha-org/loja-api#214"]) }), ["minha-org/loja-api", ""], "legado: numero puro, um repo tem o card");
-    igual(r("#214", { temCard: tem(["minha-org/loja-api#214"]) }), ["minha-org/loja-api", ""], "legado: #n");
-    igual(r("214", { temCard: tem(["minha-org/loja-api#214", "minha-org/loja-web#214"]) }), [null, "escopo ambíguo — use owner/repo#n (candidatos: minha-org/loja-api, minha-org/loja-web)"], "legado: dois repos com o mesmo numero");
-    igual(r("214", {}), [null, "card não encontrado nos repos permitidos"], "legado: nenhum repo tem o card");
-    igual(r("214", { ...optin(repos), temCard: tem(["minha-org/loja-api#214"]) }), [null, "número puro não publica: use owner/repo#n"], "opt-in: numero puro nunca publica");
+    igual(r("214", optin(repos)), [null, "número puro não publica: use owner/repo#n"], "opt-in: numero puro nunca publica");
     // nao e card
     igual(r("precificacao", {}), [null, ""], "feature: sem motivo");
     igual(r("estornoParcial.ts", optin(repos)), [null, ""], "arquivo: sem motivo");
@@ -174,10 +169,11 @@ try {
     };
     const optin = { escrita: { comentarioNoCard: ["minha-org/loja-api"] } };
     let x = rodar("214", undefined);
-    igual([x.pub.onde, x.comentarios.length], ["minha-org/loja-api#214", 1], "legado, numero puro: um comentario em loja-api");
-    afirmar(x.comentarios[0]?.includes("--repo minha-org/loja-api"), "legado: o comentario vai para o repo certo");
+    igual([x.pub.onde, x.pub.motivo, x.comentarios.length], [null, "número puro não publica: use owner/repo#n", 0], "sem `escrita`, numero puro: nenhum comentario");
     x = rodar("minha-org/loja-api#214", undefined);
-    igual([x.pub.onde, x.pub.motivo, x.comentarios.length], [null, "alvo qualificado só publica com escrita.comentarioNoCard", 0], "legado, qualificado: nenhum comentario");
+    igual([x.pub.onde, x.comentarios.length], [null, 0], "sem `escrita`, qualificado: nenhum comentario");
+    x = rodar("minha-org/loja-api#214", optin.escrita, { BRAIN_SOMENTE_CONSULTA: "1" });
+    igual([x.pub.onde, x.pub.motivo, x.comentarios.length], [null, "servidor em somente-consulta não comenta no GitHub", 0], "somente-consulta: nunca comenta, mesmo com opt-in");
     x = rodar("minha-org/loja-api#214", optin.escrita);
     igual([x.pub.onde, x.comentarios.length], ["minha-org/loja-api#214", 1], "opt-in, qualificado: um comentario no repo da lista");
     x = rodar("minha-org/loja-web#214", optin.escrita);

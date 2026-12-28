@@ -47,7 +47,7 @@ node plugins/brain/hooks/brain-resolvedor.cjs mostrar [--cwd <dir>] [--mcp <brai
 2. `node plugins/brain/hooks/brain-resolvedor.cjs validar-pack <sua-pasta>` até sair `0`.
 3. Aponte o pack em **dois** lugares, que são lidos por processos diferentes:
    - `brain.config.json` (o MCP): `"pack": "packs/exemplo-comercio"`
-   - `brain-workspaces.json` (hooks), na entrada do workspace:
+   - `brain-workspaces.json` (opcional, para outras ferramentas), na entrada do workspace:
      `"pack": "packs/exemplo-comercio"`
 
    O valor aceita a pasta ou o arquivo, com `${VAR}` (`HOME`, `CLAUDE_HOME`, `BRAIN_ROOT`).
@@ -55,7 +55,7 @@ node plugins/brain/hooks/brain-resolvedor.cjs mostrar [--cwd <dir>] [--mcp <brai
    resultado.
 
 Atenção: um processo MCP atende **todos** os workspaces da config dele, então o pack do MCP vale
-para todos eles; já os hooks leem o pack do workspace do diretório de trabalho. Quando os dois
+para todos eles; já o pack do `brain-workspaces.json` é lido por outras ferramentas (como o `gm`) e pelo `mostrar`, e não muda a busca. Quando os dois
 divergem, o `mostrar --mcp` imprime `aviso: pack do MCP (<a>) difere do pack do workspace <nome> (<b>)`.
 
 Os arquivos de exemplo (`brain.config.example.json` e `templates/brain-workspaces.example.json`) não

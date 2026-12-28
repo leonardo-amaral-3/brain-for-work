@@ -34,7 +34,7 @@ de `vars` e qualquer variável de ambiente. Variável indefinida é erro no boot
 | `git` | `${BRAIN_ROOT}/data/git/docs` | histórico de commits, preenchido pelo sync do `git` |
 | `diario` | `<workspace>/claude/diario` | notas de sessão (o hook SessionEnd escreve aqui) |
 | `decisao` | `<workspace>/claude/decisoes` | decisões gravadas pela tool `lembrar` |
-| `mapa` | `<workspace>/claude/mapas` | mapas de arquitetura (skill `mapear`) |
+| `mapa` | `<workspace>/claude/mapas` | mapas de arquitetura (escritos por você ou pelo Claude) |
 | `memoria` | `~/.claude/projects/<slug>/memory` | memória do Claude naquele projeto |
 | `notas` | notas soltas do produto | tudo que não é de um repo |
 
@@ -82,7 +82,7 @@ estrutura de pastas, o cofre do Obsidian e o frontmatter das notas estão em
 | `BRAIN_CONFIG` | outro `brain.config.json` |
 | `BRAIN_DB` | outro banco do índice |
 | `BRAIN_DATA` | onde moram os espelhos `git`/`github` |
-| `BRAIN_SOMENTE_CONSULTA=1` | servidor que só consulta: sem lease, sem varredura, sem escrita |
+| `BRAIN_SOMENTE_CONSULTA=1` | o perfil para agentes: sem `reindex`, sem lease, sem varredura, sem sync nem comentário no GitHub; o `lembrar` ainda grava a decisão no local e a tabela `uso` ainda registra as chamadas |
 | `BRAIN_JEV`, `TYPESAFE_API_KEY` | juiz externo opcional, desligado por padrão ([segurança](security.pt-BR.md)) |
 
 ## Conferir

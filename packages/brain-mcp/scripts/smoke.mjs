@@ -88,8 +88,9 @@ notify("notifications/initialized", {});
 const list = await request("tools/list", {});
 const names = (list.result?.tools ?? []).map((t) => t.name).sort();
 console.log("tools:", names.join(", "));
-const expected = ["feature_timeline", "lembrar", "list_features", "read_doc", "recent_activity", "reindex", "search_context", "vizinhanca"];
-for (const e of expected) if (!names.includes(e)) fail(`tool ausente: ${e}`);
+const consulta = process.env.BRAIN_SOMENTE_CONSULTA === "1";
+const expected = ["feature_timeline", "lembrar", "list_features", "read_doc", "recent_activity", ...(consulta ? [] : ["reindex"]), "search_context", "vizinhanca"];
+if (names.join() !== expected.join()) fail(`a lista de tools mudou: esperado ${expected.join(", ")}; veio ${names.join(", ")}`);
 
 const search = await request("tools/call", {
   name: "search_context",

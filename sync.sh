@@ -85,6 +85,7 @@ MANIFESTO_SKILLS="$(manifesto skills)" || { echo "erro: $MANIFESTO ilegivel." >&
 HOOKS_VERSIONADOS="$(manifesto hooks)" || exit 2
 ANTIGAS_SKILLS="$(manifesto antigas.skills)"
 ANTIGAS_HOOKS="$(manifesto antigas.hooks)"
+ANTIGAS_PACOTE="$(manifesto antigas.pacote)"
 [ -n "$HOOKS_VERSIONADOS" ] || { echo "erro: $MANIFESTO sem hooks." >&2; exit 2; }
 
 # ------------------------------------------------- de qual worktree veio a instalacao viva
@@ -301,6 +302,12 @@ for n in $ANTIGAS_HOOKS; do
   nome_seguro "$n" || { aviso "nome invalido em antigas.hooks: $n"; continue; }
   [ -f "$CLAUDE_HOME/hooks/$n" ] && ANTIGAS_INSTALADAS+=("$CLAUDE_HOME/hooks/$n")
 done
+for n in $ANTIGAS_PACOTE; do
+  case "$n" in src/*|scripts/*) ;; *) aviso "caminho invalido em antigas.pacote: $n"; continue ;; esac
+  case "$n" in *..*) aviso "caminho invalido em antigas.pacote: $n"; continue ;; esac
+  # Desenvolvendo de dentro do repo, a instalacao E o pacote: nao ha o que tirar.
+  [ -n "$BRAIN_DIR" ] && [ -f "$BRAIN_DIR/$n" ] && ANTIGAS_INSTALADAS+=("$BRAIN_DIR/$n")
+done
 
 lista_antigas() {
   [ ${#ANTIGAS_INSTALADAS[@]} -gt 0 ] || return 0
@@ -331,6 +338,8 @@ for par in "${pares[@]}"; do
   vivo="${resto%%::*}"; lista="${resto#*::}"
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
+    # Arquivo do servidor que saiu do repo: e assunto de `antigas`, nao diferenca (o pull o traria de volta).
+    if [ -n "$BRAIN_DIR" ]; then case " $(echo $ANTIGAS_PACOTE) " in *" ${vivo#"$BRAIN_DIR"/}/$rel "*) continue ;; esac; fi
     [ "$(soma "$(como_instalado "$origem/$rel" "$vivo/$rel")")" = "$(soma "$vivo/$rel")" ] && continue
     difs+=("$origem/$rel::$vivo/$rel")
   done < <( { relativos "$origem" "$lista"; relativos "$vivo" "$lista"; } | sort -u )

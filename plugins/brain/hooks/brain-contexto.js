@@ -68,6 +68,35 @@ const candidatosDe = (arg) => {
 // linhas devolveria lixo com cara de relevante.
 const MARCADOR_ESTEIRA = /^\[esteira passo=([a-z][a-z0-9-]*) card=([^\s\]#]+)#(\d{1,6})(?: fase=\S+)?\]/;
 
+const DESLIGADO = /^\s*(?:\[[a-z][\w-]*=[^\]\n]*\]\s*)*\[brain=off\]/;
+// Sessao aberta por outra: o pedido vem depois de "Background (…):" e "Task:".
+const temDesligado = t => DESLIGADO.test(t) || (/^\s*Background \(/.test(t) && t.split('\n\nTask:\n').slice(1).some(p => DESLIGADO.test(p)));
+// So o comeco do transcript: o marcador vale na primeira mensagem humana.
+const transcriptDesligado = arq => {
+  let fd;
+  try {
+    fd = fs.openSync(String(arq || ''), 'r');
+    const b = Buffer.alloc(1 << 20);
+    const txt = b.toString('utf8', 0, fs.readSync(fd, b, 0, b.length, 0));
+    if (!txt.includes('[brain=off]')) return false;
+    for (const l of txt.split('\n')) {
+      let r;
+      try { r = JSON.parse(l); } catch { continue; }
+      if (!r || r.type !== 'user' || r.isMeta || r.isCompactSummary) continue;
+      const c = r.message && r.message.content;
+      if (Array.isArray(c) && c.some(x => x && x.type === 'tool_result')) continue;
+      let t = typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => (x && x.text) || '').join('\n') : '';
+      t = t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '');
+      if (t.trim()) return temDesligado(t);
+    }
+  } catch {
+    /* sem transcript legivel: vale so o prompt */
+  } finally {
+    if (fd !== undefined) try { fs.closeSync(fd); } catch {}
+  }
+  return false;
+};
+
 // Os passos 1 a 4 da precedencia: o argumento do slash command vira CHAVE do grafo. A query util
 // de um slash command nao e o nome do comando, e o ARGUMENTO — buscar "/gm-spec #11" por texto
 // devolve lixo (os tokens viram `gm`, `spec`, `11`), mas `#11` e a chave `card:claude-brain#11`.
@@ -490,6 +519,13 @@ const itensDoPasso5 = (primeiros, achados, jev) => {
     }
 
     const prompt = String(h.prompt || '').trim();
+
+    // Desligamento explicito: uma sessao que comeca com `[brain=off]` (sozinho ou ao lado de outros marcadores
+    // `[x=y]`) nao recebe contexto em mensagem nenhuma. Quem abre a sessao decide; o hook nao sabe o porque.
+    if (temDesligado(prompt) || transcriptDesligado(h.transcript_path)) {
+      reg.desfecho = 'ignorado';
+      return fim();
+    }
 
     // Slash command entra ANTES do guard de tamanho, e a ordem e o conserto.
     // Antes ele era descartado inteiro — 45% dos prompts medidos — e o guard de tamanho, que vinha

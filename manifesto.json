@@ -5,7 +5,7 @@
     "hooks    -> arquivos de ~/.claude/hooks que a instalacao leva (a pasta de origem esta em `origens.hooks`; a instalacao guarda .bak e hook de terceiro)",
     "registro -> o que o install liga no settings.json (a mesma coisa de templates/settings.hooks.json)",
     "privados -> nomes de arquivo do consumidor (golden set, casos do smoke) que vivem na instalacao e nunca entram no repo publico: o sync nao os compara, nao os traz e nao os apaga",
-    "antigas  -> o que ja foi desta instalacao e nao existe mais em lugar nenhum. O sync lista o que continua instalado e so remove com --remover-antigas."
+    "antigas  -> o que ja foi desta instalacao e nao existe mais em lugar nenhum. O sync lista o que continua instalado e so remove com --remover-antigas. `antigas.pacote` sao arquivos do servidor (relativos a pasta dele): o pull nunca os traz de volta."
   ],
   "versao": 2,
   "skills": [],
@@ -73,6 +73,7 @@
       "gm-spec",
       "gm-tech-spec"
     ],
-    "hooks": []
+    "hooks": [],
+    "pacote": ["src/criterio.ts", "src/config-efetiva.cjs"]
   }
 }

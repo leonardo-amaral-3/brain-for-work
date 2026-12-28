@@ -159,13 +159,33 @@ console.log("sync push --remover-antigas junto com uma cópia (o caminho do fim 
   afirmar(readFileSync(join(cfg, "hooks", "brain-briefing.js"), "utf8") === readFileSync(join(raiz, "plugins", "brain", "hooks", "brain-briefing.js"), "utf8"), "o hook editado a mão foi reposto");
 }
 
+console.log("arquivo do servidor que saiu do repo (`antigas.pacote`)");
+{
+  const servidor = join(tmp, "servidor");
+  const src = join(repo, "packages", "brain-mcp", "src");
+  for (const d of [join(servidor, "src"), src]) mkdirSync(d, { recursive: true });
+  for (const d of [join(servidor, "src"), src]) writeFileSync(join(d, "vivo.ts"), "1\n");
+  const velhos = manifesto.antigas.pacote.map((f) => join(servidor, f));
+  for (const f of velhos) writeFileSync(f, "velho\n");
+  const antes = env.BRAIN_DIR;
+  env.BRAIN_DIR = servidor;
+  let r = rodar("sync.sh", ["pull"]);
+  afirmar(r.status === 0 && manifesto.antigas.pacote.every((f) => !existsSync(join(repo, "packages", "brain-mcp", f))), "o pull não traz de volta o que saiu");
+  r = rodar("sync.sh", ["status"]);
+  afirmar(velhos.every((f) => r.saida.includes(f)) && !/criterio\.ts\n.*fora de sincronia/.test(r.saida), "o status lista o que saiu");
+  r = rodar("sync.sh", ["push", "--remover-antigas"]);
+  afirmar(r.status === 0 && velhos.every((f) => !existsSync(f)) && existsSync(join(servidor, "src", "vivo.ts")), "o push --remover-antigas tira só esses arquivos");
+  env.BRAIN_DIR = antes;
+  rmSync(src, { recursive: true });
+}
+
 console.log("manifesto com nome perigoso em `antigas` nunca vira caminho fora da instalação");
 {
   const m = lerJson(join(repo, "manifesto.json"));
   const fora = join(tmp, "nao-apague");
   mkdirSync(fora, { recursive: true });
   writeFileSync(join(fora, "arq.txt"), "x");
-  writeFileSync(join(repo, "manifesto.json"), JSON.stringify({ ...m, antigas: { skills: ["../../nao-apague", "..", "a/b"], hooks: [] } }));
+  writeFileSync(join(repo, "manifesto.json"), JSON.stringify({ ...m, antigas: { skills: ["../../nao-apague", "..", "a/b"], hooks: [], pacote: ["src/../../../nao-apague/arq.txt", "package.json"] } }));
   const r = rodar("sync.sh", ["push", "--remover-antigas"]);
   afirmar(r.status === 0 && existsSync(join(fora, "arq.txt")) && existsSync(join(cfg, "skills")), "nada fora de skills/ é removido");
   afirmar((r.saida.match(/nome invalido em antigas\.skills/g) || []).length === 3, "os três nomes inválidos foram recusados com aviso");

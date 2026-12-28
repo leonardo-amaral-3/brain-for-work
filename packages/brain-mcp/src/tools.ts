@@ -385,7 +385,7 @@ export function registerTools(
       },
     },
     async (args) => {
-      const kicked = syncer.kickIfStale();
+      const kicked = SOMENTE_CONSULTA ? false : syncer.kickIfStale();
       const dias = args.dias ?? 7;
       const cutoff = new Date(Date.now() - dias * 86_400_000).toISOString().slice(0, 10);
       const rows = db
@@ -446,7 +446,9 @@ export function registerTools(
     }
   );
 
-  registerTool(
+  // Em somente-consulta (o perfil dos agentes e o do `eval --base`) a tool nem aparece: não há o que forçar
+  // num servidor que foi subido para não escrever no índice.
+  if (!SOMENTE_CONSULTA) registerTool(
     "reindex",
     {
       title: "Reindexar o cérebro",
@@ -463,20 +465,6 @@ export function registerTools(
       },
     },
     async (args) => {
-      // Antes de tudo, inclusive do `forcar`: em modo somente-consulta não existe reindexação
-      // que se possa forçar. A escapatória do TD-5 é para DISPUTAR a liderança com outro
-      // processo; aqui a questão não é de quem é o índice, é que este servidor foi subido para
-      // não escrever nele. Um `forcar: true` que passasse daqui varreria o snapshot que o
-      // `--base` do eval congelou e faria a comparação medir outra coisa.
-      if (SOMENTE_CONSULTA) {
-        return text(
-          "Não reindexei: este servidor está em modo somente-consulta (BRAIN_SOMENTE_CONSULTA=1) — ele " +
-            "responde consulta e não escreve no índice, nem com forcar: true. É o modo que o " +
-            "`npm run eval --base` usa para comparar dois servidores contra um snapshot congelado " +
-            "do índice, e indexar aqui invalidaria a \"queda\" que ele fosse medir depois.\n" +
-            "Para reindexar de verdade, use um servidor sem a variável (o do dia a dia) ou a CLI."
-        );
-      }
       // Reindexar é escrita pesada, logo exige a liderança (TD-5). `tentarAdquirir` devolve true
       // também para quem JÁ era o dono, então o caso comum — processo único, que é o líder —
       // passa direto por aqui e de quebra renova o lease.
@@ -600,8 +588,11 @@ export function registerTools(
         refs: args.refs,
         supersede: args.supersede,
       });
-      indexer.scan();
-      vigia.agendar("decisao");
+      // Em somente-consulta a decisão fica no cofre e no banco; a varredura é do servidor que lidera o índice.
+      if (!SOMENTE_CONSULTA) {
+        indexer.scan();
+        vigia.agendar("decisao");
+      }
       // O julgamento roda DEPOIS da gravação: a decisão nunca espera o Jev, e nada daqui pode virar
       // erro da tool — a linha já está no banco, e um erro faria quem chamou gravar de novo.
       // A vizinha que esta chamada já substitui sai dos pares (não da lista do aviso): marcá-la
